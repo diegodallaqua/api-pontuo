@@ -189,16 +189,18 @@ Run the jar from the project root, where `.env` lives.
 
 ### 6. Create the first account and log in
 
+Replace `<pass>` with a password of your own, from 8 to 72 characters.
+
 ```bash
 curl -X POST http://localhost:8080/api/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"username":"maria","email":"maria@email.com","birthDate":"2001-03-09","password":"SenhaForte123"}'
+  -d '{"username":"maria","email":"maria@email.com","birthDate":"2001-03-09","password":"<pass>"}'
 ```
 
 ```bash
 curl -X POST http://localhost:8080/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"maria","password":"SenhaForte123"}'
+  -d '{"username":"maria","password":"<pass>"}'
 ```
 
 Use the `accessToken` from the response in the other requests:
@@ -216,7 +218,7 @@ Public sign-up only creates students, and user management requires the
 administrator role. Promote the first account directly in the database:
 
 ```sql
-UPDATE users SET user_role_id = 1, token_version = token_version + 1 WHERE username = 'maria';
+UPDATE users SET user_role_id = 1, token_version = token_version + 1 WHERE username = '<your-username>';
 ```
 
 Log in again to get a token with the updated role. Adding 1 to `token_version`

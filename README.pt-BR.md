@@ -187,16 +187,18 @@ Execute o jar a partir da raiz do projeto, onde está o `.env`.
 
 ### 6. Criar a primeira conta e fazer login
 
+Troque `<senha>` por uma senha sua, de 8 a 72 caracteres.
+
 ```bash
 curl -X POST http://localhost:8080/api/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"username":"maria","email":"maria@email.com","birthDate":"2001-03-09","password":"SenhaForte123"}'
+  -d '{"username":"maria","email":"maria@email.com","birthDate":"2001-03-09","password":"<senha>"}'
 ```
 
 ```bash
 curl -X POST http://localhost:8080/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"maria","password":"SenhaForte123"}'
+  -d '{"username":"maria","password":"<senha>"}'
 ```
 
 Use o `accessToken` da resposta nas demais requisições:
@@ -214,7 +216,7 @@ O cadastro público só cria estudantes, e a gestão de usuários exige perfil d
 administrador. Promova a primeira conta direto no banco:
 
 ```sql
-UPDATE users SET user_role_id = 1, token_version = token_version + 1 WHERE username = 'maria';
+UPDATE users SET user_role_id = 1, token_version = token_version + 1 WHERE username = '<seu-username>';
 ```
 
 Faça login de novo para receber um token com o perfil atualizado. Somar 1 em
