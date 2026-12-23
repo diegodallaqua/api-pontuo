@@ -1,5 +1,6 @@
 package com.pontuo.api_pontuo.security;
 
+import com.pontuo.api_pontuo.entity.User;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -19,6 +20,7 @@ import java.util.stream.Collectors;
 public class JwtService {
 
     public static final String ROLES_CLAIM = "roles";
+    public static final String VERSION_CLAIM = "ver";
 
     private static final JwsHeader HEADER = JwsHeader.with(MacAlgorithm.HS256).build();
     private static final String ROLE_PREFIX = "ROLE_";
@@ -36,6 +38,7 @@ public class JwtService {
     }
 
     public IssuedToken issue(Authentication authentication) {
+        User user = ((AppUserDetails) authentication.getPrincipal()).user();
         Instant issuedAt = Instant.now();
         Instant expiresAt = issuedAt.plus(expiration);
 
@@ -43,10 +46,11 @@ public class JwtService {
                 .issuer(issuer)
                 .issuedAt(issuedAt)
                 .expiresAt(expiresAt)
-                .subject(authentication.getName())
+                .subject(String.valueOf(user.getId()))
                 // jti identifica o token para que o logout possa revogá-lo.
                 .id(UUID.randomUUID().toString())
                 .claim(ROLES_CLAIM, authorities(authentication))
+                .claim(VERSION_CLAIM, user.getTokenVersion())
                 .build();
 
         String value = encoder.encode(JwtEncoderParameters.from(HEADER, claims)).getTokenValue();

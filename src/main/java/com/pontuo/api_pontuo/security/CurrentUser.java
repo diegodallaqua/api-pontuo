@@ -22,16 +22,16 @@ public class CurrentUser {
         this.userRepository = userRepository;
     }
 
-    /** O subject do token é o username (ver JwtService). */
+    /** O subject do token é o id do usuário (ver JwtService). */
     public User get() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null) {
             throw new AccessDeniedException("Acesso negado: requisição sem usuário autenticado.");
         }
-        String username = authentication.getName();
-        return userRepository.findByUsername(username)
+        Long id = Long.valueOf(authentication.getName());
+        return userRepository.findById(id)
                 .orElseThrow(() -> new EntityNotFoundException(
-                        "User não encontrado: username=" + username));
+                        "User não encontrado: id=" + id));
     }
 
     public boolean isAdministrador() {

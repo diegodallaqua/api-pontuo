@@ -84,10 +84,10 @@ public class AuthController {
     /** Dados do usuário dono do token, sem expor a senha. */
     @GetMapping("/me")
     public UserResponseDTO me(@AuthenticationPrincipal Jwt jwt) {
-        return userService.findByUsername(jwt.getSubject())
+        return userService.findById(Long.valueOf(jwt.getSubject()))
                 .map(this::toResponseDTO)
                 .orElseThrow(() -> new EntityNotFoundException(
-                        "User não encontrado: username=" + jwt.getSubject()));
+                        "User não encontrado: id=" + jwt.getSubject()));
     }
 
     /** Cadastro público; a role de estudante é aplicada pelo serviço. */

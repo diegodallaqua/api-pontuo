@@ -128,7 +128,9 @@ public class MockExamService {
         if (mockExam.isStarted()) {
             throw new IllegalArgumentException("simulado já iniciado: id=" + id);
         }
-        mockExam.setStartedAt(LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now();
+        checkNoneInProgress(mockExam.getUser().getId(), now);
+        mockExam.setStartedAt(now);
         return repository.save(mockExam);
     }
 
@@ -217,6 +219,17 @@ public class MockExamService {
             throw new IllegalArgumentException(
                     "simulado já finalizado não pode ser alterado: id=" + mockExam.getId());
         }
+    }
+
+    // A revisão de outro simulado com as mesmas questões entregaria o gabarito deste durante a prova.
+    private void checkNoneInProgress(Long userId, LocalDateTime now) {
+        repository.findByUserIdAndStartedAtIsNotNullAndFinishedAtIsNull(userId).stream()
+                .filter(other -> !other.isExpiredAt(now))
+                .findFirst()
+                .ifPresent(other -> {
+                    throw new IllegalArgumentException(
+                            "finalize o simulado em andamento antes de iniciar outro: id=" + other.getId());
+                });
     }
 
     /**

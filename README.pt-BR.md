@@ -40,12 +40,13 @@ A API é stateless, autenticada por JWT e separa o acesso em dois perfis:
   alternativas de A a E, sem letra repetida e com uma única alternativa
   correta, e pode ter imagens. A listagem é paginada e os filtros se combinam;
   `GET /api/questions/draw` sorteia questões para montar o simulado no
-  servidor. O gabarito nunca vai para o estudante.
+  servidor. O estudante só recebe o gabarito na revisão do simulado, depois
+  de finalizá-lo.
 - **Simulados**: o estudante cria simulados com número de questões e tempo
-  máximo, inicia, responde e finaliza. Na finalização o servidor corrige,
-  calcula acertos e aproveitamento e trava o simulado. Uma questão não se
-  repete no mesmo simulado, o simulado não recebe mais questões do que
-  `numQuestions` e a alternativa marcada precisa pertencer à questão
+  máximo, inicia (um por vez), responde e finaliza. Na finalização o
+  servidor corrige, calcula acertos e aproveitamento e trava o simulado. Uma
+  questão não se repete no mesmo simulado, o simulado não recebe mais questões
+  do que `numQuestions` e a alternativa marcada precisa pertencer à questão
   respondida. Cada estudante só enxerga os próprios simulados.
 - **Desempenho**: resumo, aproveitamento por área do conhecimento, matéria,
   tópico e dificuldade, tópicos mais fracos e evolução simulado a simulado,
@@ -142,7 +143,7 @@ Preencha o `.env`:
 |---|---|
 | `DB_USERNAME` | Usuário criado no passo 3 |
 | `DB_PASSWORD` | Senha desse usuário |
-| `JWT_SECRET` | Segredo de assinatura dos tokens, com no mínimo 32 caracteres |
+| `JWT_SECRET` | Segredo de assinatura dos tokens, com no mínimo 32 caracteres. Com o perfil `prod`, precisa ser Base64 de pelo menos 32 bytes, como o gerado abaixo |
 | `CORS_ALLOWED_ORIGINS` | Opcional. Origens liberadas para chamar a API pelo navegador, separadas por vírgula. Padrão: `http://localhost:*,http://127.0.0.1:*` |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` | Opcionais. Bucket do Cloudflare R2 das imagens das questões (veja [Upload de imagens](#upload-de-imagens)). Sem elas o upload de imagens responde 503 |
 
@@ -161,7 +162,8 @@ $bytes = New-Object byte[] 48
 ```
 
 O `.env` não é versionado. Sem `JWT_SECRET` a aplicação não sobe, para evitar
-que rode com uma chave conhecida.
+que rode com uma chave conhecida. Pelo mesmo motivo, com o perfil `prod` ela
+recusa os segredos de exemplo da CI e dos testes.
 
 ### 5. Iniciar a aplicação
 
@@ -187,16 +189,18 @@ Execute o jar a partir da raiz do projeto, onde está o `.env`.
 
 ### 6. Criar a primeira conta e fazer login
 
+Troque `<senha>` por uma senha sua, de 8 a 72 caracteres.
+
 ```bash
 curl -X POST http://localhost:8080/api/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"username":"maria","email":"maria@email.com","birthDate":"2001-03-09","password":"SenhaForte123"}'
+  -d '{"username":"maria","email":"maria@email.com","birthDate":"2001-03-09","password":"<senha>"}'
 ```
 
 ```bash
 curl -X POST http://localhost:8080/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"maria","password":"SenhaForte123"}'
+  -d '{"username":"maria","password":"<senha>"}'
 ```
 
 Use o `accessToken` da resposta nas demais requisições:
@@ -214,10 +218,12 @@ O cadastro público só cria estudantes, e a gestão de usuários exige perfil d
 administrador. Promova a primeira conta direto no banco:
 
 ```sql
-UPDATE users SET user_role_id = 1 WHERE username = 'maria';
+UPDATE users SET user_role_id = 1, token_version = token_version + 1 WHERE username = '<seu-username>';
 ```
 
-Faça login de novo para receber um token com o perfil atualizado.
+Faça login de novo para receber um token com o perfil atualizado. Somar 1 em
+`token_version` invalida os tokens já emitidos; faça o mesmo sempre que mudar
+perfil ou senha direto no banco.
 
 ## Banco de dados e migrations
 
@@ -352,12 +358,13 @@ da própria questão e a do tópico dela.
 sem o cliente baixar o catálogo para escolher. Quando há menos questões que o
 pedido, devolve as que existem.
 
-### O gabarito não vai para o estudante
+### O gabarito só chega ao estudante na revisão
 
-`rightAnswer` só é preenchido para o administrador, que precisa dele para
-revisar o cadastro; para o estudante o campo nem aparece no JSON, então a
-resposta certa não chega ao cliente. A explicação também fica nula nas consultas
-de catálogo, alternativas e imagens. Em `/api/mock-exam-questions`, `correct`
+O gabarito e a explicação são entregues ao estudante depois da finalização, em
+`GET /api/mock-exams/{id}/review`. No catálogo, `rightAnswer` só é preenchido
+para o administrador, que precisa dele para revisar o cadastro; para o
+estudante o campo nem aparece no JSON. A explicação também fica nula nas
+consultas de catálogo, alternativas e imagens. Em `/api/mock-exam-questions`, `correct`
 e a explicação só têm valor para o estudante depois da finalização; o
 administrador pode revisar esses dados antes. A correção é congelada no momento da resposta
 (`is_correct`): se o administrador corrigir o gabarito depois, o histórico do
@@ -369,7 +376,7 @@ estudante não muda.
 |---|---|---|
 | Criar | `POST /api/mock-exams` | Corpo: `name`, `numQuestions`, `maxTime` e `userId` opcional. Sem `userId`, o dono é o usuário do token; só o administrador cria para outra pessoa. |
 | Montar | `POST /api/mock-exam-questions` | Vincula questões, no máximo `numQuestions`. Pode ser feito antes do início. |
-| Iniciar | `POST /api/mock-exams/{id}/start` | Grava `startedAt`. Só a partir daqui as questões podem ser respondidas. |
+| Iniciar | `POST /api/mock-exams/{id}/start` | Grava `startedAt`. Só a partir daqui as questões podem ser respondidas. `409` se o dono tiver outro simulado em andamento. |
 | Responder | `POST` ou `PUT /api/mock-exam-questions` | Corpo: `mockExamId`, `questionId`, `answerOptionId`. O servidor registra `answeredAt` e a correção; `answerOptionId` nulo limpa a resposta. |
 | Finalizar | `POST /api/mock-exams/{id}/finish` | Calcula e grava `answeredCount`, `correctCount` e `accuracy`, trava o simulado e devolve o boletim. |
 | Consultar o boletim | `GET /api/mock-exams/{id}/result` | Simulado e aproveitamento por matéria, calculado das respostas (lista vazia antes da finalização). Cada matéria vem no mesmo formato de `/api/performance/me/subjects`. |
@@ -385,6 +392,9 @@ Regras:
   se o administrador reclassificar uma questão, o boletim, a análise por
   matéria e a evolução mudam juntos. O banco garante que a questão tem tópico
   OU matéria (`CHECK`).
+- Cada estudante tem um simulado em andamento por vez, para não abrir outro
+  com as mesmas questões e ver o gabarito durante a prova. Finalizar o
+  primeiro, ou o prazo dele vencer, libera o próximo.
 - Depois de finalizado, o simulado e as respostas não mudam: `PUT` e `DELETE`
   nas questões e `PUT` no simulado respondem `409`. Excluir o simulado
   continua permitido e leva as respostas junto.
@@ -436,7 +446,7 @@ Respostas de erro:
 |---|---|---|
 | `400` | Corpo da requisição, parâmetro de query ou id do path inválido (zero, negativo ou não numérico) | Mensagem por campo ou parâmetro: `{"stage": "stage é obrigatório"}`, `{"id": "id deve ser maior que zero"}` |
 | `400` | JSON malformado ou com campo no tipo errado | `{"message": "..."}` |
-| `401` | Sem token, token inválido, expirado ou revogado; ou login incorreto | `{"message": "..."}` |
+| `401` | Sem token, token inválido, expirado, revogado ou anterior a uma mudança na conta; ou login incorreto | `{"message": "..."}` |
 | `403` | Perfil sem permissão para o recurso, ou registro de outro usuário | `{"message": "..."}` |
 | `404` | Registro ou registro relacionado não encontrado, ou rota inexistente | `{"message": "Address não encontrado: id=99"}` |
 | `405` | Método HTTP não aceito pela rota | `{"message": "..."}` com os métodos aceitos, mais o header `Allow` |
@@ -454,7 +464,7 @@ são gravadas com BCrypt.
 
 | Método | Rota | Acesso | Descrição |
 |---|---|---|---|
-| `POST` | `/api/auth/register` | público | Cria conta. O perfil é sempre `Estudante`, definido pelo servidor. |
+| `POST` | `/api/auth/register` | público | Cria conta. O perfil é sempre `Estudante`, definido pelo servidor. O `username` aceita letras sem acento, números, ponto, hífen e sublinhado. |
 | `POST` | `/api/auth/login` | público | Recebe `username` (aceita username ou email) e `password`; devolve o token. |
 | `POST` | `/api/auth/logout` | autenticado | Invalida o token usado na requisição. |
 | `GET` | `/api/auth/me` | autenticado | Dados do usuário dono do token. |
@@ -527,6 +537,9 @@ diferente. São aceitos PNG, JPEG, WebP e GIF, até 5 MB. Excluir uma imagem, ou
 trocar a `url` dela, apaga também o arquivo anterior do bucket; excluir uma
 questão faz o mesmo com as imagens dela.
 
+A API só cadastra a `url` de um arquivo do próprio bucket, e outro endereço
+responde `409`. Sem as variáveis `R2_*`, basta que a `url` seja `https`.
+
 O navegador envia o `PUT` direto ao R2, então o bucket precisa da própria
 política de CORS (R2 > bucket > Settings > CORS Policy):
 
@@ -553,6 +566,13 @@ Essa lista fica em memória: é perdida quando a aplicação reinicia e não é
 compartilhada entre instâncias. Para rodar em mais de um servidor, troque o
 `TokenRevocationService` por um armazenamento compartilhado, como Redis ou uma
 tabela no banco.
+
+### Mudança na conta
+
+O token guarda o id do usuário e a versão da conta (`users.token_version`),
+conferidos no banco em toda requisição. Alterar o usuário em
+`PUT /api/users/{id}` soma 1 nessa versão, então os tokens que ele já tinha
+passam a receber `401`, assim como os de uma conta excluída.
 
 ## Testes
 
@@ -610,7 +630,7 @@ sustenta, visível também no Javadoc gerado.
 | **Singleton** | `service`, `controller`, `security`, `config` | Todo componente (`@Service`, `@RestController`, `@Component`, `@Bean`) é um bean de escopo singleton: o contêiner cria uma instância e a injeta por construtor. Sem campo estático nem `getInstance()`, o que mantém as classes testáveis com mocks. |
 | **Repository** | [`repository`](src/main/java/com/pontuo/api_pontuo/repository) | Cada interface estende `JpaRepository` e expõe consultas em termos de domínio (`findByUsername`, `existsByEmail`). O Spring Data gera a implementação em tempo de execução. |
 | **Facade** | [`controller`](src/main/java/com/pontuo/api_pontuo/controller) | Cada controller expõe uma rota simples e esconde do cliente o service, os repositórios, a validação e a conversão DTO ↔ entidade. Exemplo comentado: [`AddressController`](src/main/java/com/pontuo/api_pontuo/controller/AddressController.java). |
-| **Strategy** | [`security`](src/main/java/com/pontuo/api_pontuo/security) | Pontos de extensão do Spring Security definidos como interface: `AppUserDetailsService` (`UserDetailsService`), `RevokedTokenValidator` (`OAuth2TokenValidator<Jwt>`) e o `PasswordEncoder` escolhido em um único `@Bean`. Quem chama depende da interface, não da implementação. |
+| **Strategy** | [`security`](src/main/java/com/pontuo/api_pontuo/security) | Pontos de extensão do Spring Security definidos como interface: `AppUserDetailsService` (`UserDetailsService`), `RevokedTokenValidator` e `TokenVersionValidator` (`OAuth2TokenValidator<Jwt>`) e o `PasswordEncoder` escolhido em um único `@Bean`. Quem chama depende da interface, não da implementação. |
 
 Diferença em relação ao lab: lá o Strategy é aplicado também na camada de
 negócio (`ClienteService` + `ClienteServiceImpl`). Aqui cada domínio tem uma

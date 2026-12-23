@@ -27,8 +27,8 @@ public class AppUserDetailsService implements UserDetailsService {
     @Override
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String login) throws UsernameNotFoundException {
-        User user = repository.findByUsername(login)
-                .or(() -> repository.findByEmail(login))
+        // O username não aceita "@", então o email de uma pessoa nunca encontra a conta de outra.
+        User user = (login.contains("@") ? repository.findByEmail(login) : repository.findByUsername(login))
                 .orElseThrow(() -> new UsernameNotFoundException("Credenciais inválidas."));
         return new AppUserDetails(user);
     }

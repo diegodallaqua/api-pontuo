@@ -30,6 +30,8 @@ public interface MockExamRepository extends JpaRepository<MockExam, Long> {
             """)
     Page<MockExam> search(@Param("userId") Long userId, @Param("search") String search, Pageable pageable);
 
+    List<MockExam> findByUserIdAndStartedAtIsNotNullAndFinishedAtIsNull(Long userId);
+
     /**
      * Simulados finalizados do usuário, do mais antigo para o mais novo. É a
      * base do resumo e da evolução geral do desempenho. {@code to} é exclusivo.

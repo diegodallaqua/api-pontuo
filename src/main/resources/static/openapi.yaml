@@ -22,12 +22,13 @@ info:
     (`http://localhost:8080`) ou produção (`https://api-pontuo.onrender.com`). Os exemplos cURL usam o
     ambiente local; para produção, troque a URL base.
 
-    Os exemplos cURL usam a variável de shell `$TOKEN`:
+    Nos exemplos, troque `<senha>` pela senha da sua conta (de 8 a 72 caracteres). Os exemplos cURL usam a
+    variável de shell `$TOKEN`:
 
     ```bash
     TOKEN=$(curl -s -X POST "http://localhost:8080/api/auth/login" \
       -H "Content-Type: application/json" \
-      -d '{"username": "maria", "password": "senhaSegura123"}' | jq -r .accessToken)
+      -d '{"username": "maria", "password": "<senha>"}' | jq -r .accessToken)
     ```
 
     ## Perfis
@@ -41,7 +42,8 @@ info:
     | `/api/performance/users/**` | `403` | qualquer usuário |
     | `/api/users/**`, `/api/user-roles/**` | `403` | permitido |
 
-    O gabarito (`rightAnswer`) e a resolução (`explanation`) não são enviados ao estudante antes da finalização do simulado.
+    O gabarito (`rightAnswer`) e a resolução (`explanation`) não são enviados ao estudante antes da finalização do simulado:
+    chegam na revisão (`GET /api/mock-exams/{id}/review`). Cada estudante tem um simulado em andamento por vez.
 
     ## Paginação e busca
 
@@ -64,7 +66,7 @@ info:
     |---|---|---|
     | `400` | Corpo, parâmetro de query ou id do path inválido (zero, negativo ou não numérico) | Uma mensagem por campo: `{"name": "name é obrigatório"}`, `{"id": "id deve ser maior que zero"}` |
     | `400` | JSON malformado ou com campo no tipo errado | `{"message": "..."}` |
-    | `401` | Sem token, token inválido/expirado/revogado, ou login incorreto | `{"message": "..."}` |
+    | `401` | Sem token, token inválido/expirado/revogado ou anterior a uma mudança na conta, ou login incorreto | `{"message": "..."}` |
     | `403` | Perfil sem permissão, ou registro de outro usuário | `{"message": "..."}` |
     | `404` | Registro ou registro relacionado não encontrado, ou rota inexistente | `{"message": "Address não encontrado: id=99"}` |
     | `405` | Método HTTP não aceito pela rota | `{"message": "..."}`, com os métodos aceitos e o header `Allow` |
@@ -161,7 +163,7 @@ paths:
         ```bash
         curl -X POST "http://localhost:8080/api/auth/register" \
           -H "Content-Type: application/json" \
-          -d '{"username": "maria", "email": "maria@email.com", "birthDate": "2007-03-15", "password": "senhaSegura123"}'
+          -d '{"username": "maria", "email": "maria@email.com", "birthDate": "2007-03-15", "password": "<senha>"}'
         ```
       security: []
       requestBody:
@@ -174,7 +176,7 @@ paths:
               username: maria
               email: "maria@email.com"
               birthDate: "2007-03-15"
-              password: senhaSegura123
+              password: "<senha>"
       responses:
         "201":
           description: "Conta criada com o perfil `Estudante`."
@@ -220,7 +222,7 @@ paths:
         ```bash
         TOKEN=$(curl -s -X POST "http://localhost:8080/api/auth/login" \
           -H "Content-Type: application/json" \
-          -d '{"username": "maria", "password": "senhaSegura123"}' | jq -r .accessToken)
+          -d '{"username": "maria", "password": "<senha>"}' | jq -r .accessToken)
         ```
 
         **Acesso:** público (sem token).
@@ -230,7 +232,7 @@ paths:
         ```bash
         curl -X POST "http://localhost:8080/api/auth/login" \
           -H "Content-Type: application/json" \
-          -d '{"username": "maria", "password": "senhaSegura123"}'
+          -d '{"username": "maria", "password": "<senha>"}'
         ```
       security: []
       requestBody:
@@ -241,7 +243,7 @@ paths:
               $ref: "#/components/schemas/LoginRequest"
             example:
               username: maria
-              password: senhaSegura123
+              password: "<senha>"
       responses:
         "200":
           description: Token emitido.
@@ -313,14 +315,6 @@ paths:
                 $ref: "#/components/schemas/UserResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "404":
-          description: "Registro (ou registro relacionado) não encontrado."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorMessage"
-              example:
-                message: "User não encontrado: username=maria"
   /api/states:
     get:
       tags:
@@ -3037,7 +3031,8 @@ paths:
       description: |-
         Cadastra uma imagem de questão.
 
-        Para um arquivo novo, envie-o antes ao bucket por `POST /api/question-images/upload-url` e use aqui a `url` devolvida.
+        Envie antes o arquivo ao bucket por `POST /api/question-images/upload-url` e use aqui a `url` devolvida: um
+        endereço de fora do bucket responde `409`. Se o servidor não tiver o armazenamento configurado, basta ser `https`.
 
         **Acesso:** somente administrador.
 
@@ -3047,7 +3042,7 @@ paths:
         curl -X POST "http://localhost:8080/api/question-images" \
           -H "Authorization: Bearer $TOKEN" \
           -H "Content-Type: application/json" \
-          -d '{"url": "https://cdn.pontuo.app/questoes/1/figura-1.png", "subtitle": "Figura 1 — ciclo celular", "questionId": 1}'
+          -d '{"url": "https://pub-xxxx.r2.dev/question-images/3f2b1c9e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png", "subtitle": "Figura 1 — ciclo celular", "questionId": 1}'
         ```
       requestBody:
         required: true
@@ -3056,7 +3051,7 @@ paths:
             schema:
               $ref: "#/components/schemas/QuestionImageRequest"
             example:
-              url: "https://cdn.pontuo.app/questoes/1/figura-1.png"
+              url: "https://pub-xxxx.r2.dev/question-images/3f2b1c9e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png"
               subtitle: "Figura 1 — ciclo celular"
               questionId: 1
       responses:
@@ -3086,6 +3081,14 @@ paths:
                 $ref: "#/components/schemas/ErrorMessage"
               example:
                 message: "Question não encontrada: id=99"
+        "409":
+          description: "Regra de negócio violada ou registro em uso."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+              example:
+                message: "url deve ser a devolvida por POST /api/question-images/upload-url"
   /api/question-images/upload-url:
     post:
       tags:
@@ -3192,7 +3195,8 @@ paths:
       description: |-
         Atualiza a imagem de questão informada. O corpo substitui todos os campos.
 
-        Se a `url` mudar, o arquivo anterior é apagado do bucket, desde que nenhuma outra imagem o use.
+        Se a `url` mudar, a nova precisa ser a de um arquivo do bucket, como no cadastro, e o arquivo anterior é apagado,
+        desde que nenhuma outra imagem o use.
 
         **Acesso:** somente administrador.
 
@@ -3202,7 +3206,7 @@ paths:
         curl -X PUT "http://localhost:8080/api/question-images/1" \
           -H "Authorization: Bearer $TOKEN" \
           -H "Content-Type: application/json" \
-          -d '{"url": "https://cdn.pontuo.app/questoes/1/figura-1.png", "subtitle": "Figura 1 — ciclo celular", "questionId": 1}'
+          -d '{"url": "https://pub-xxxx.r2.dev/question-images/3f2b1c9e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png", "subtitle": "Figura 1 — ciclo celular", "questionId": 1}'
         ```
       parameters:
         - $ref: "#/components/parameters/Id"
@@ -3213,7 +3217,7 @@ paths:
             schema:
               $ref: "#/components/schemas/QuestionImageRequest"
             example:
-              url: "https://cdn.pontuo.app/questoes/1/figura-1.png"
+              url: "https://pub-xxxx.r2.dev/question-images/3f2b1c9e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png"
               subtitle: "Figura 1 — ciclo celular"
               questionId: 1
       responses:
@@ -3250,6 +3254,14 @@ paths:
                   summary: Registro relacionado inexistente
                   value:
                     message: "Question não encontrada: id=99"
+        "409":
+          description: "Regra de negócio violada ou registro em uso."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+              example:
+                message: "url deve ser a devolvida por POST /api/question-images/upload-url"
     delete:
       tags:
         - "Imagens de questões"
@@ -3592,6 +3604,8 @@ paths:
       description: |-
         Grava `startedAt`. Só a partir daqui as questões podem ser respondidas. O prazo passa a ser `startedAt + maxTime` minutos.
 
+        Recusado (`409`) se o dono tiver outro simulado em andamento: iniciado, não finalizado e dentro do prazo.
+
         **Acesso:** usuário autenticado. O estudante só acessa os próprios registros (`403` nos de outra pessoa); o administrador acessa todos.
 
         **Exemplo cURL**
@@ -3638,8 +3652,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorMessage"
-              example:
-                message: "simulado já iniciado: id=1"
+              examples:
+                iniciado:
+                  summary: "Simulado já iniciado"
+                  value:
+                    message: "simulado já iniciado: id=1"
+                emAndamento:
+                  summary: "Outro simulado em andamento"
+                  value:
+                    message: "finalize o simulado em andamento antes de iniciar outro: id=2"
   /api/mock-exams/{id}/finish:
     post:
       tags:
@@ -4992,7 +5013,7 @@ paths:
         curl -X POST "http://localhost:8080/api/users" \
           -H "Authorization: Bearer $TOKEN" \
           -H "Content-Type: application/json" \
-          -d '{"username": "maria", "email": "maria@email.com", "birthDate": "2007-03-15", "password": "senhaSegura123", "userRoleId": 2}'
+          -d '{"username": "maria", "email": "maria@email.com", "birthDate": "2007-03-15", "password": "<senha>", "userRoleId": 2}'
         ```
       requestBody:
         required: true
@@ -5004,7 +5025,7 @@ paths:
               username: maria
               email: "maria@email.com"
               birthDate: "2007-03-15"
-              password: senhaSegura123
+              password: "<senha>"
               userRoleId: 2
       responses:
         "201":
@@ -5088,7 +5109,8 @@ paths:
       description: |-
         Atualiza o usuário informado. O corpo substitui todos os campos.
 
-        A senha é gravada com BCrypt e nunca volta na resposta.
+        A senha é gravada com BCrypt e nunca volta na resposta. Os tokens que o usuário já tinha deixam de valer
+        (`401`): ele precisa fazer login de novo.
 
         **Acesso:** somente administrador.
 
@@ -5098,7 +5120,7 @@ paths:
         curl -X PUT "http://localhost:8080/api/users/1" \
           -H "Authorization: Bearer $TOKEN" \
           -H "Content-Type: application/json" \
-          -d '{"username": "maria", "email": "maria@email.com", "birthDate": "2007-03-15", "password": "senhaSegura123", "userRoleId": 2}'
+          -d '{"username": "maria", "email": "maria@email.com", "birthDate": "2007-03-15", "password": "<senha>", "userRoleId": 2}'
         ```
       parameters:
         - $ref: "#/components/parameters/Id"
@@ -5112,7 +5134,7 @@ paths:
               username: maria
               email: "maria@email.com"
               birthDate: "2007-03-15"
-              password: senhaSegura123
+              password: "<senha>"
               userRoleId: 2
       responses:
         "200":
@@ -5169,7 +5191,7 @@ paths:
       operationId: deleteUser
       summary: "Excluir usuário"
       description: |-
-        Usuário com simulados não pode ser excluído.
+        Usuário com simulados não pode ser excluído. Os tokens do usuário excluído deixam de valer (`401`).
 
         **Acesso:** somente administrador.
 
@@ -5504,7 +5526,7 @@ components:
         default: 20
   responses:
     Unauthorized:
-      description: "Sem token, ou token inválido, expirado ou revogado pelo logout. A resposta traz o header `WWW-Authenticate: Bearer`."
+      description: "Sem token, ou token inválido, expirado, revogado pelo logout ou anterior a uma mudança na conta. A resposta traz o header `WWW-Authenticate: Bearer`."
       headers:
         WWW-Authenticate:
           schema:
@@ -5634,7 +5656,7 @@ components:
         password:
           type: string
           format: password
-          example: senhaSegura123
+          example: "<senha>"
     LoginResponse:
       type: object
       properties:
@@ -5643,7 +5665,7 @@ components:
           example: Bearer
         accessToken:
           type: string
-          example: eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJhcGktcG9udHVvIiwic3ViIjoibWFyaWEifQ.sig
+          example: eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJhcGktcG9udHVvIiwic3ViIjoiNyJ9.sig
         expiresIn:
           type: integer
           format: int64
@@ -5662,6 +5684,8 @@ components:
         username:
           type: string
           maxLength: 60
+          pattern: "^[A-Za-z0-9._-]+$"
+          description: "Letras sem acento, números, ponto, hífen e sublinhado."
           example: maria
         email:
           type: string
@@ -5678,7 +5702,7 @@ components:
           format: password
           minLength: 8
           maxLength: 72
-          example: senhaSegura123
+          example: "<senha>"
     UserRoleRequest:
       type: object
       required:
@@ -5720,6 +5744,8 @@ components:
         username:
           type: string
           maxLength: 60
+          pattern: "^[A-Za-z0-9._-]+$"
+          description: "Letras sem acento, números, ponto, hífen e sublinhado."
           example: maria
         email:
           type: string
@@ -5736,7 +5762,7 @@ components:
           format: password
           minLength: 8
           maxLength: 72
-          example: senhaSegura123
+          example: "<senha>"
         userRoleId:
           type: integer
           format: int64
@@ -6203,7 +6229,7 @@ components:
           example: 1
         url:
           type: string
-          example: "https://cdn.pontuo.app/questoes/1/figura-1.png"
+          example: "https://pub-xxxx.r2.dev/question-images/3f2b1c9e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png"
         subtitle:
           type: string
           nullable: true
@@ -6307,7 +6333,8 @@ components:
         url:
           type: string
           maxLength: 255
-          example: "https://cdn.pontuo.app/questoes/1/figura-1.png"
+          description: "Devolvida por `POST /api/question-images/upload-url`."
+          example: "https://pub-xxxx.r2.dev/question-images/3f2b1c9e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png"
         subtitle:
           type: string
           maxLength: 255
@@ -6326,7 +6353,7 @@ components:
           example: 1
         url:
           type: string
-          example: "https://cdn.pontuo.app/questoes/1/figura-1.png"
+          example: "https://pub-xxxx.r2.dev/question-images/3f2b1c9e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png"
         subtitle:
           type: string
           nullable: true

@@ -44,6 +44,7 @@ public class QuestionImageService {
     }
 
     public QuestionImage create(QuestionImage questionImage, Long questionId) {
+        checkUrl(questionImage.getUrl());
         questionImage.setQuestion(findQuestion(questionId));
         return repository.save(questionImage);
     }
@@ -54,6 +55,10 @@ public class QuestionImageService {
                         "QuestionImage não encontrada: id=" + id));
 
         String previousUrl = existing.getUrl();
+        // Imagem antiga de fora do bucket continua editável enquanto a url não mudar.
+        if (!previousUrl.equals(updated.getUrl())) {
+            checkUrl(updated.getUrl());
+        }
         existing.setUrl(updated.getUrl());
         existing.setSubtitle(updated.getSubtitle());
         existing.setQuestion(findQuestion(questionId));
@@ -72,6 +77,13 @@ public class QuestionImageService {
                         "QuestionImage não encontrada: id=" + id));
         repository.delete(existing);
         deleteFileIfUnused(existing.getUrl());
+    }
+
+    private void checkUrl(String url) {
+        if (!storage.accepts(url)) {
+            throw new IllegalArgumentException(
+                    "url deve ser a devolvida por POST /api/question-images/upload-url");
+        }
     }
 
     // Nada impede cadastrar a mesma URL duas vezes; o arquivo só sai com a última.

@@ -14,8 +14,9 @@
  *   <li>{@link com.pontuo.api_pontuo.security.RevokedTokenValidator} implementa
  *       {@code OAuth2TokenValidator<Jwt>}, uma estratégia de validação
  *       adicional. O {@code JwtDecoder} combina várias delas com
- *       {@code DelegatingOAuth2TokenValidator} — expiração, emissor e esta, que
- *       recusa tokens invalidados pelo logout.</li>
+ *       {@code DelegatingOAuth2TokenValidator} — expiração, emissor, esta, que
+ *       recusa tokens invalidados pelo logout, e {@code TokenVersionValidator},
+ *       que recusa tokens de contas alteradas ou excluídas.</li>
  *   <li>{@code PasswordEncoder} é outra estratégia: o algoritmo de hash da
  *       senha é escolhido em um único {@code @Bean} de
  *       {@link com.pontuo.api_pontuo.config.SecurityConfig} (hoje BCrypt).</li>

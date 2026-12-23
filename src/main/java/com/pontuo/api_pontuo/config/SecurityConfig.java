@@ -4,11 +4,14 @@ import com.pontuo.api_pontuo.security.JsonSecurityErrorWriter;
 import com.pontuo.api_pontuo.security.JwtService;
 import com.pontuo.api_pontuo.security.RevokedTokenValidator;
 import com.pontuo.api_pontuo.security.Roles;
+import com.pontuo.api_pontuo.security.TokenVersionValidator;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -44,6 +47,9 @@ public class SecurityConfig {
 
     /** Tamanho mínimo exigido para a chave HS256 (256 bits). */
     private static final int MIN_SECRET_BYTES = 32;
+
+    /** Base64 de pelo menos 32 bytes. Os segredos públicos da CI e dos testes não passam. */
+    private static final String GENERATED_SECRET = "[A-Za-z0-9+/]{43,}={0,2}";
 
     /** Tempo que o navegador pode guardar a resposta do preflight. */
     private static final long CORS_MAX_AGE_SECONDS = 3600;
@@ -86,6 +92,8 @@ public class SecurityConfig {
             .sessionManagement(session ->
                     session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                    // Falha ao validar o token (ex.: banco fora do ar) responde 500, e não 401.
+                    .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                     // Rotas públicas da API: obter um token e criar conta de estudante.
                     .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register")
                             .permitAll()
@@ -157,11 +165,15 @@ public class SecurityConfig {
      * a aplicação não subir do que subir com uma chave fraca ou default.
      */
     @Bean
-    public SecretKey jwtSecretKey(@Value("${security.jwt.secret}") String secret) {
+    public SecretKey jwtSecretKey(@Value("${security.jwt.secret}") String secret, Environment environment) {
         byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
         if (keyBytes.length < MIN_SECRET_BYTES) {
             throw new IllegalStateException(
                     "security.jwt.secret deve ter no mínimo " + MIN_SECRET_BYTES + " caracteres.");
+        }
+        if (environment.matchesProfiles("prod") && !secret.matches(GENERATED_SECRET)) {
+            throw new IllegalStateException(
+                    "security.jwt.secret deve ser gerado com: openssl rand -base64 48");
         }
         return new SecretKeySpec(keyBytes, "HmacSHA256");
     }
@@ -174,14 +186,16 @@ public class SecurityConfig {
     @Bean
     public JwtDecoder jwtDecoder(SecretKey jwtSecretKey,
                                  @Value("${security.jwt.issuer}") String issuer,
-                                 RevokedTokenValidator revokedTokenValidator) {
+                                 RevokedTokenValidator revokedTokenValidator,
+                                 TokenVersionValidator tokenVersionValidator) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtSecretKey)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
-        // Além de expiração e emissor, recusa tokens já invalidados pelo logout.
+        // Além de expiração e emissor, recusa tokens invalidados por logout ou mudança na conta.
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(issuer),
-                revokedTokenValidator));
+                revokedTokenValidator,
+                tokenVersionValidator));
         return decoder;
     }
 

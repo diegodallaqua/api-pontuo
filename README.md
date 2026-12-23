@@ -42,13 +42,14 @@ users.
   has answer options A to E, with no repeated letter and a single correct
   option, and may have images. The listing is paginated and its filters
   combine; `GET /api/questions/draw` draws questions to assemble a mock exam
-  on the server. The correct option is never sent to students.
+  on the server. Students only get the answer key in the mock exam review,
+  after finishing it.
 - **Mock exams**: students create mock exams with a number of questions and a
-  time limit, then start, answer and finish them. On finish the server grades
-  the exam, computes correct answers and accuracy, and locks it. A question
-  cannot appear twice in the same mock exam, a mock exam cannot hold more
-  questions than `numQuestions`, and the selected option must belong to the
-  answered question. Each student only sees their own mock exams.
+  time limit, then start (one at a time), answer and finish them. On finish
+  the server grades the exam, computes correct answers and accuracy, and locks
+  it. A question cannot appear twice in the same mock exam, a mock exam cannot
+  hold more questions than `numQuestions`, and the selected option must belong
+  to the answered question. Each student only sees their own mock exams.
 - **Performance**: overview, accuracy by knowledge area, subject, topic and
   difficulty, weakest topics and progress over time, computed from finished
   mock exams.
@@ -144,7 +145,7 @@ Fill in `.env`:
 |---|---|
 | `DB_USERNAME` | User created in step 3 |
 | `DB_PASSWORD` | That user's password |
-| `JWT_SECRET` | Token signing secret, at least 32 characters |
+| `JWT_SECRET` | Token signing secret, at least 32 characters. With the `prod` profile it must be Base64 of at least 32 bytes, like the one generated below |
 | `CORS_ALLOWED_ORIGINS` | Optional. Origins allowed to call the API from a browser, comma separated. Default: `http://localhost:*,http://127.0.0.1:*` |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` | Optional. Cloudflare R2 bucket for question images (see [Image upload](#image-upload)). Without them image upload answers 503 |
 
@@ -163,7 +164,8 @@ $bytes = New-Object byte[] 48
 ```
 
 `.env` is not committed. Without `JWT_SECRET` the application refuses to
-start, so it never runs with a known key.
+start, so it never runs with a known key. For the same reason, with the `prod`
+profile it rejects the sample secrets used by CI and the tests.
 
 ### 5. Start the application
 
@@ -189,16 +191,18 @@ Run the jar from the project root, where `.env` lives.
 
 ### 6. Create the first account and log in
 
+Replace `<pass>` with a password of your own, from 8 to 72 characters.
+
 ```bash
 curl -X POST http://localhost:8080/api/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"username":"maria","email":"maria@email.com","birthDate":"2001-03-09","password":"SenhaForte123"}'
+  -d '{"username":"maria","email":"maria@email.com","birthDate":"2001-03-09","password":"<pass>"}'
 ```
 
 ```bash
 curl -X POST http://localhost:8080/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"maria","password":"SenhaForte123"}'
+  -d '{"username":"maria","password":"<pass>"}'
 ```
 
 Use the `accessToken` from the response in the other requests:
@@ -216,10 +220,12 @@ Public sign-up only creates students, and user management requires the
 administrator role. Promote the first account directly in the database:
 
 ```sql
-UPDATE users SET user_role_id = 1 WHERE username = 'maria';
+UPDATE users SET user_role_id = 1, token_version = token_version + 1 WHERE username = '<your-username>';
 ```
 
-Log in again to get a token with the updated role.
+Log in again to get a token with the updated role. Adding 1 to `token_version`
+invalidates the tokens already issued; do the same whenever you change a role
+or password directly in the database.
 
 ## Database and migrations
 
@@ -354,11 +360,12 @@ question's own subject (or area) and the subject (or area) of its topic.
 the server, not by downloading the catalog to the client. When fewer questions
 match than requested, it returns the ones that match.
 
-### The correct option is not sent to students
+### Students only get the answer key in the review
 
-`rightAnswer` is only filled in for administrators, who need it to review the
-catalog; for students the field is left out of the JSON entirely, so the answer
-key cannot reach the client. Explanations are also null in catalog,
+The answer key and the explanations reach students after finishing, through
+`GET /api/mock-exams/{id}/review`. In the catalog, `rightAnswer` is only filled
+in for administrators, who need it to review the content; for students the
+field is left out of the JSON entirely. Explanations are also null in catalog,
 option and image responses. In `/api/mock-exam-questions`, students receive
 `correct` and the explanation with values only after finishing; administrators can review
 them earlier. Grading is frozen when the answer is given (`is_correct`): if
@@ -371,7 +378,7 @@ change.
 |---|---|---|
 | Create | `POST /api/mock-exams` | Body: `name`, `numQuestions`, `maxTime` and an optional `userId`. Without `userId`, the owner is the token's user; only administrators create mock exams for someone else. |
 | Assemble | `POST /api/mock-exam-questions` | Links questions, up to `numQuestions`. Allowed before the start. |
-| Start | `POST /api/mock-exams/{id}/start` | Sets `startedAt`. Questions can only be answered from here on. |
+| Start | `POST /api/mock-exams/{id}/start` | Sets `startedAt`. Questions can only be answered from here on. `409` if the owner has another mock exam in progress. |
 | Answer | `POST` or `PUT /api/mock-exam-questions` | Body: `mockExamId`, `questionId`, `answerOptionId`. The server records `answeredAt` and the grading; a null `answerOptionId` clears the answer. |
 | Finish | `POST /api/mock-exams/{id}/finish` | Computes and stores `answeredCount`, `correctCount` and `accuracy`, locks the mock exam and returns the report. |
 | Read the report | `GET /api/mock-exams/{id}/result` | Mock exam and accuracy per subject, computed from the answers (empty list before finishing). Each subject has the same format as `/api/performance/me/subjects`. |
@@ -388,6 +395,9 @@ Rules:
   current classification: if an administrator reclassifies a question, the
   report, the per-subject analysis and the evolution change together. The
   database ensures a question has a topic OR a subject (`CHECK`).
+- Each student has one mock exam in progress at a time, so they cannot open
+  another one with the same questions and see the answer key during the exam.
+  Finishing the first one, or its deadline passing, releases the next.
 - Once finished, the mock exam and its answers do not change: `PUT` and
   `DELETE` on its questions and `PUT` on the mock exam return `409`. Deleting
   the mock exam is still allowed and removes its answers too.
@@ -440,7 +450,7 @@ Error responses (messages are returned in Portuguese):
 |---|---|---|
 | `400` | Invalid request body, query parameter or path id (zero, negative or non-numeric) | One message per field or parameter: `{"stage": "stage é obrigatório"}`, `{"id": "id deve ser maior que zero"}` |
 | `400` | Malformed JSON or field with the wrong type | `{"message": "..."}` |
-| `401` | Missing, invalid, expired or revoked token; or wrong login | `{"message": "..."}` |
+| `401` | Missing, invalid, expired or revoked token, or one issued before an account change; or wrong login | `{"message": "..."}` |
 | `403` | Role not allowed to access the resource, or record owned by another user | `{"message": "..."}` |
 | `404` | Record or related record not found, or unknown route | `{"message": "Address não encontrado: id=99"}` |
 | `405` | HTTP method not accepted by the route | `{"message": "..."}` listing the accepted methods, plus the `Allow` header |
@@ -458,7 +468,7 @@ passwords are stored with BCrypt.
 
 | Method | Route | Access | Description |
 |---|---|---|---|
-| `POST` | `/api/auth/register` | public | Creates an account. The role is always `Estudante`, set by the server. |
+| `POST` | `/api/auth/register` | public | Creates an account. The role is always `Estudante`, set by the server. `username` accepts unaccented letters, digits, dots, hyphens and underscores. |
 | `POST` | `/api/auth/login` | public | Takes `username` (username or email) and `password`; returns the token. |
 | `POST` | `/api/auth/logout` | authenticated | Invalidates the token used in the request. |
 | `GET` | `/api/auth/me` | authenticated | Data of the user who owns the token. |
@@ -531,6 +541,10 @@ Accepted types are PNG, JPEG, WebP and GIF, up to 5 MB. Deleting an image, or
 changing its `url`, also deletes the old file from the bucket; deleting a
 question does the same for its images.
 
+The API only registers the `url` of a file in its own bucket, and any other
+address returns `409`. Without the `R2_*` variables, the `url` just has to be
+`https`.
+
 The browser sends the `PUT` straight to R2, so the bucket needs its own CORS
 policy (R2 > bucket > Settings > CORS Policy):
 
@@ -557,6 +571,13 @@ This list is kept in memory: it is lost when the application restarts and is
 not shared between instances. To run on more than one server, replace
 `TokenRevocationService` with shared storage, such as Redis or a database
 table.
+
+### Account changes
+
+The token holds the user's id and the account version (`users.token_version`),
+both checked against the database on every request. Updating a user with
+`PUT /api/users/{id}` adds 1 to that version, so the tokens they already had
+get `401`, and so do the tokens of a deleted account.
 
 ## Tests
 
@@ -614,7 +635,7 @@ which also shows up in the generated Javadoc.
 | **Singleton** | `service`, `controller`, `security`, `config` | Every component (`@Service`, `@RestController`, `@Component`, `@Bean`) is a singleton-scoped bean: the container creates one instance and injects it through the constructor. No static field and no `getInstance()`, which keeps the classes testable with mocks. |
 | **Repository** | [`repository`](src/main/java/com/pontuo/api_pontuo/repository) | Each interface extends `JpaRepository` and exposes queries in domain terms (`findByUsername`, `existsByEmail`). Spring Data generates the implementation at runtime. |
 | **Facade** | [`controller`](src/main/java/com/pontuo/api_pontuo/controller) | Each controller exposes one simple route and hides the service, the repositories, request validation and DTO ↔ entity conversion from the client. Documented example: [`AddressController`](src/main/java/com/pontuo/api_pontuo/controller/AddressController.java). |
-| **Strategy** | [`security`](src/main/java/com/pontuo/api_pontuo/security) | Spring Security extension points defined as interfaces: `AppUserDetailsService` (`UserDetailsService`), `RevokedTokenValidator` (`OAuth2TokenValidator<Jwt>`) and the `PasswordEncoder` picked in a single `@Bean`. Callers depend on the interface, not on the implementation. |
+| **Strategy** | [`security`](src/main/java/com/pontuo/api_pontuo/security) | Spring Security extension points defined as interfaces: `AppUserDetailsService` (`UserDetailsService`), `RevokedTokenValidator` and `TokenVersionValidator` (`OAuth2TokenValidator<Jwt>`) and the `PasswordEncoder` picked in a single `@Bean`. Callers depend on the interface, not on the implementation. |
 
 One difference from the lab: there, Strategy is also applied to the business
 layer (`ClienteService` + `ClienteServiceImpl`). Here each domain has a single
