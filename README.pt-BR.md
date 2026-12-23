@@ -142,7 +142,7 @@ Preencha o `.env`:
 |---|---|
 | `DB_USERNAME` | Usuário criado no passo 3 |
 | `DB_PASSWORD` | Senha desse usuário |
-| `JWT_SECRET` | Segredo de assinatura dos tokens, com no mínimo 32 caracteres |
+| `JWT_SECRET` | Segredo de assinatura dos tokens, com no mínimo 32 caracteres. Com o perfil `prod`, precisa ser Base64 de pelo menos 32 bytes, como o gerado abaixo |
 | `CORS_ALLOWED_ORIGINS` | Opcional. Origens liberadas para chamar a API pelo navegador, separadas por vírgula. Padrão: `http://localhost:*,http://127.0.0.1:*` |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` | Opcionais. Bucket do Cloudflare R2 das imagens das questões (veja [Upload de imagens](#upload-de-imagens)). Sem elas o upload de imagens responde 503 |
 
@@ -161,7 +161,8 @@ $bytes = New-Object byte[] 48
 ```
 
 O `.env` não é versionado. Sem `JWT_SECRET` a aplicação não sobe, para evitar
-que rode com uma chave conhecida.
+que rode com uma chave conhecida. Pelo mesmo motivo, com o perfil `prod` ela
+recusa os segredos de exemplo da CI e dos testes.
 
 ### 5. Iniciar a aplicação
 

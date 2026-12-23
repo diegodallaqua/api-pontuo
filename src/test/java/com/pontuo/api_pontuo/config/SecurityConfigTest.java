@@ -11,6 +11,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.env.Environment;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -28,8 +32,10 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 
 import javax.crypto.SecretKey;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -47,6 +53,8 @@ class SecurityConfigTest {
 
     private static final String ISSUER = "api-pontuo";
     private static final String SECRET = "segredo-de-teste-com-mais-de-32-bytes!!";
+    private static final Environment DEV = new MockEnvironment();
+    private static final Environment PROD = new MockEnvironment().withProperty("spring.profiles.active", "prod");
 
     private final SecurityConfig config = new SecurityConfig();
     private final UserRepository userRepository = mock(UserRepository.class);
@@ -65,7 +73,7 @@ class SecurityConfigTest {
         @DisplayName("impede a aplicação de subir com segredo de 31 bytes")
         void deveRecusarSegredoCurto() {
             IllegalStateException ex = assertThrows(IllegalStateException.class,
-                    () -> config.jwtSecretKey("a".repeat(31)));
+                    () -> config.jwtSecretKey("a".repeat(31), DEV));
 
             assertEquals("security.jwt.secret deve ter no mínimo 32 caracteres.", ex.getMessage());
         }
@@ -73,7 +81,7 @@ class SecurityConfigTest {
         @Test
         @DisplayName("aceita segredo de exatamente 32 bytes como chave HmacSHA256")
         void deveAceitarSegredoNoLimite() {
-            SecretKey chave = config.jwtSecretKey("a".repeat(32));
+            SecretKey chave = config.jwtSecretKey("a".repeat(32), DEV);
 
             assertEquals("HmacSHA256", chave.getAlgorithm());
         }
@@ -81,7 +89,38 @@ class SecurityConfigTest {
         @Test
         @DisplayName("mede bytes, não caracteres: 16 letras acentuadas somam 32 bytes e passam")
         void deveMedirTamanhoEmBytes() {
-            assertDoesNotThrow(() -> config.jwtSecretKey("é".repeat(16)));
+            assertDoesNotThrow(() -> config.jwtSecretKey("é".repeat(16), DEV));
+        }
+
+        @ParameterizedTest(name = "perfil prod não sobe com o segredo público {0}")
+        @ValueSource(strings = {
+                "segredo-apenas-para-ci-com-mais-de-32-bytes",
+                "outro-segredo-com-mais-de-32-bytes!!",
+                SECRET
+        })
+        void deveRecusarSegredoPublicoEmProducao(String segredo) {
+            IllegalStateException ex = assertThrows(IllegalStateException.class,
+                    () -> config.jwtSecretKey(segredo, PROD));
+
+            assertEquals("security.jwt.secret deve ser gerado com: openssl rand -base64 48", ex.getMessage());
+        }
+
+        @ParameterizedTest(name = "perfil prod aceita {0} bytes aleatórios em Base64")
+        @ValueSource(ints = {32, 48})
+        void deveAceitarSegredoGeradoEmProducao(int tamanho) {
+            assertDoesNotThrow(() -> config.jwtSecretKey(base64Aleatorio(tamanho), PROD));
+        }
+
+        @Test
+        @DisplayName("perfil prod recusa Base64 de menos de 32 bytes")
+        void deveRecusarSegredoGeradoCurtoEmProducao() {
+            assertThrows(IllegalStateException.class, () -> config.jwtSecretKey(base64Aleatorio(31), PROD));
+        }
+
+        private static String base64Aleatorio(int tamanho) {
+            byte[] bytes = new byte[tamanho];
+            new SecureRandom().nextBytes(bytes);
+            return Base64.getEncoder().encodeToString(bytes);
         }
     }
 
@@ -95,7 +134,7 @@ class SecurityConfigTest {
 
         @BeforeEach
         void setUp() {
-            SecretKey chave = config.jwtSecretKey(SECRET);
+            SecretKey chave = config.jwtSecretKey(SECRET, DEV);
             encoder = config.jwtEncoder(chave);
             revocationService = new TokenRevocationService();
             decoder = config.jwtDecoder(chave, ISSUER, new RevokedTokenValidator(revocationService),
@@ -113,7 +152,7 @@ class SecurityConfigTest {
         @Test
         @DisplayName("recusa token assinado com outra chave")
         void deveRecusarAssinaturaDeOutraChave() {
-            JwtEncoder outraChave = config.jwtEncoder(config.jwtSecretKey("outro-segredo-com-mais-de-32-bytes!!"));
+            JwtEncoder outraChave = config.jwtEncoder(config.jwtSecretKey("outro-segredo-com-mais-de-32-bytes!!", DEV));
             String token = assinar(outraChave, claimsValidas().build());
 
             assertThrows(BadJwtException.class, () -> decoder.decode(token));
@@ -185,7 +224,7 @@ class SecurityConfigTest {
         @Test
         @DisplayName("token do JwtService é aceito pelo decoder e vira ROLE_ADMINISTRADOR no conversor")
         void deveIntegrarEmissaoLeituraEConversao() {
-            SecretKey chave = config.jwtSecretKey(SECRET);
+            SecretKey chave = config.jwtSecretKey(SECRET, DEV);
             JwtService jwtService = new JwtService(config.jwtEncoder(chave), ISSUER, 120);
             JwtDecoder decoder = config.jwtDecoder(chave, ISSUER, new RevokedTokenValidator(new TokenRevocationService()),
                     new TokenVersionValidator(userRepository));

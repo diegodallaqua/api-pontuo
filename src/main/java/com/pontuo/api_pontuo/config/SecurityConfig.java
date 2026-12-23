@@ -11,6 +11,7 @@ import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -46,6 +47,9 @@ public class SecurityConfig {
 
     /** Tamanho mínimo exigido para a chave HS256 (256 bits). */
     private static final int MIN_SECRET_BYTES = 32;
+
+    /** Base64 de pelo menos 32 bytes. Os segredos públicos da CI e dos testes não passam. */
+    private static final String GENERATED_SECRET = "[A-Za-z0-9+/]{43,}={0,2}";
 
     /** Tempo que o navegador pode guardar a resposta do preflight. */
     private static final long CORS_MAX_AGE_SECONDS = 3600;
@@ -161,11 +165,15 @@ public class SecurityConfig {
      * a aplicação não subir do que subir com uma chave fraca ou default.
      */
     @Bean
-    public SecretKey jwtSecretKey(@Value("${security.jwt.secret}") String secret) {
+    public SecretKey jwtSecretKey(@Value("${security.jwt.secret}") String secret, Environment environment) {
         byte[] keyBytes = secret.getBytes(StandardCharsets.UTF_8);
         if (keyBytes.length < MIN_SECRET_BYTES) {
             throw new IllegalStateException(
                     "security.jwt.secret deve ter no mínimo " + MIN_SECRET_BYTES + " caracteres.");
+        }
+        if (environment.matchesProfiles("prod") && !secret.matches(GENERATED_SECRET)) {
+            throw new IllegalStateException(
+                    "security.jwt.secret deve ser gerado com: openssl rand -base64 48");
         }
         return new SecretKeySpec(keyBytes, "HmacSHA256");
     }

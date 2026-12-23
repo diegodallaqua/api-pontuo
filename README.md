@@ -144,7 +144,7 @@ Fill in `.env`:
 |---|---|
 | `DB_USERNAME` | User created in step 3 |
 | `DB_PASSWORD` | That user's password |
-| `JWT_SECRET` | Token signing secret, at least 32 characters |
+| `JWT_SECRET` | Token signing secret, at least 32 characters. With the `prod` profile it must be Base64 of at least 32 bytes, like the one generated below |
 | `CORS_ALLOWED_ORIGINS` | Optional. Origins allowed to call the API from a browser, comma separated. Default: `http://localhost:*,http://127.0.0.1:*` |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` | Optional. Cloudflare R2 bucket for question images (see [Image upload](#image-upload)). Without them image upload answers 503 |
 
@@ -163,7 +163,8 @@ $bytes = New-Object byte[] 48
 ```
 
 `.env` is not committed. Without `JWT_SECRET` the application refuses to
-start, so it never runs with a known key.
+start, so it never runs with a known key. For the same reason, with the `prod`
+profile it rejects the sample secrets used by CI and the tests.
 
 ### 5. Start the application
 
