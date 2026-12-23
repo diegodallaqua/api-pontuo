@@ -29,6 +29,7 @@ import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequ
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -179,6 +180,34 @@ class AuthControllerFlowTest {
     @DisplayName("aceita o email no lugar do username no login")
     void deveLogarComEmail() throws Exception {
         cadastrarMaria();
+
+        login("maria@pontuo.com", "SenhaForte123")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.username").value("maria"));
+    }
+
+    @Test
+    @DisplayName("ninguém cadastra como username o email de outra pessoa")
+    void deveRecusarEmailComoUsername() throws Exception {
+        cadastrarMaria();
+        String corpo = """
+                {"username": "maria@pontuo.com", "email": "outra@pontuo.com", "birthDate": "2001-03-09",
+                 "password": "OutraSenha123", "userRoleId": 2}
+                """;
+
+        for (MockHttpServletRequestBuilder rota : List.of(
+                post("/api/auth/register"), post("/api/users"), put("/api/users/1"))) {
+            mockMvc.perform(rota.with(administrador()).contentType(MediaType.APPLICATION_JSON).content(corpo))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.username").exists());
+        }
+    }
+
+    @Test
+    @DisplayName("conta antiga cujo username é o email de outra pessoa não bloqueia o login dela")
+    void deveLogarComEmailUsadoComoUsernameAlheio() throws Exception {
+        cadastrarMaria();
+        userRepository.save(new User("maria@pontuo.com", "outra@pontuo.com", null, "hash", null));
 
         login("maria@pontuo.com", "SenhaForte123")
                 .andExpect(status().isOk())

@@ -55,14 +55,14 @@ class AppUserDetailsServiceTest {
     }
 
     @Test
-    @DisplayName("aceita o email quando nenhum username corresponde")
-    void deveCarregarPorEmailQuandoUsernameNaoExiste() {
-        when(repository.findByUsername("maria@pontuo.com")).thenReturn(Optional.empty());
+    @DisplayName("login com @ busca só pelo email, sem olhar os usernames")
+    void deveCarregarPorEmailSemConsultarUsername() {
         when(repository.findByEmail("maria@pontuo.com")).thenReturn(Optional.of(maria));
 
         UserDetails details = service.loadUserByUsername("maria@pontuo.com");
 
         assertSame(maria, ((AppUserDetails) details).user());
+        verify(repository, never()).findByUsername(anyString());
     }
 
     @Test

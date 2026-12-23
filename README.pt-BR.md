@@ -456,7 +456,7 @@ são gravadas com BCrypt.
 
 | Método | Rota | Acesso | Descrição |
 |---|---|---|---|
-| `POST` | `/api/auth/register` | público | Cria conta. O perfil é sempre `Estudante`, definido pelo servidor. |
+| `POST` | `/api/auth/register` | público | Cria conta. O perfil é sempre `Estudante`, definido pelo servidor. O `username` aceita letras sem acento, números, ponto, hífen e sublinhado. |
 | `POST` | `/api/auth/login` | público | Recebe `username` (aceita username ou email) e `password`; devolve o token. |
 | `POST` | `/api/auth/logout` | autenticado | Invalida o token usado na requisição. |
 | `GET` | `/api/auth/me` | autenticado | Dados do usuário dono do token. |

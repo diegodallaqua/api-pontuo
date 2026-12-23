@@ -54,6 +54,30 @@ class RegisterRequestDTOValidationTest extends AbstractDtoValidationTest {
         assertEquals(Set.of("username deve ter no máximo 60 caracteres"), mensagens(dto, "username"));
     }
 
+    @ParameterizedTest(name = "username \"{0}\" é rejeitado")
+    @ValueSource(strings = {"vitima@pontuo.com", "maria silva", "<img src=x onerror=alert(1)>", "joão", "maria\n"})
+    void deveRejeitarUsernameComCaractereForaDaLista(String username) {
+        RegisterRequestDTO dto = new RegisterRequestDTO(username, "maria@pontuo.com", NASCIMENTO, "SenhaForte123");
+
+        assertEquals(Set.of("username deve ter apenas letras sem acento, números, ponto, hífen ou sublinhado"), mensagens(dto, "username"));
+    }
+
+    @Test
+    @DisplayName("aceita username com letras, números, ponto, hífen e sublinhado")
+    void deveAceitarUsernameComCaracteresDaLista() {
+        RegisterRequestDTO dto = new RegisterRequestDTO("Maria.silva_01-x", "maria@pontuo.com", NASCIMENTO, "SenhaForte123");
+
+        assertTrue(mensagens(dto, "username").isEmpty());
+    }
+
+    @Test
+    @DisplayName("username vazio recebe só a mensagem de obrigatório")
+    void deveExigirUsername() {
+        RegisterRequestDTO dto = new RegisterRequestDTO("", "maria@pontuo.com", NASCIMENTO, "SenhaForte123");
+
+        assertEquals(Set.of("username é obrigatório"), mensagens(dto, "username"));
+    }
+
     @Test
     @DisplayName("rejeita nascimento hoje: @Past não inclui o dia atual")
     void deveRejeitarNascimentoHoje() {

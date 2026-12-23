@@ -38,6 +38,14 @@ class UserRequestDTOValidationTest extends AbstractDtoValidationTest {
         assertEquals(Set.of("password deve ter entre 8 e 72 caracteres"), mensagens(dto, "password"));
     }
 
+    @ParameterizedTest(name = "username \"{0}\" é rejeitado, como no cadastro público")
+    @ValueSource(strings = {"vitima@pontuo.com", "maria silva", "<img src=x onerror=alert(1)>"})
+    void deveAplicarMesmosCaracteresDeUsername(String username) {
+        UserRequestDTO dto = new UserRequestDTO(username, "maria@pontuo.com", NASCIMENTO, "SenhaForte123", 2L);
+
+        assertEquals(Set.of("username deve ter apenas letras sem acento, números, ponto, hífen ou sublinhado"), mensagens(dto, "username"));
+    }
+
     @Test
     @DisplayName("rejeita nascimento hoje")
     void deveRejeitarNascimentoHoje() {

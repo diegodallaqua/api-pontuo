@@ -4,6 +4,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Past;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
@@ -11,6 +12,8 @@ import java.time.LocalDate;
 public record UserRequestDTO(
         @NotBlank(message = "username é obrigatório")
         @Size(max = 60, message = "username deve ter no máximo 60 caracteres")
+        @Pattern(regexp = "[A-Za-z0-9._-]*",
+                message = "username deve ter apenas letras sem acento, números, ponto, hífen ou sublinhado")
         String username,
 
         @NotBlank(message = "email é obrigatório")

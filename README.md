@@ -460,7 +460,7 @@ passwords are stored with BCrypt.
 
 | Method | Route | Access | Description |
 |---|---|---|---|
-| `POST` | `/api/auth/register` | public | Creates an account. The role is always `Estudante`, set by the server. |
+| `POST` | `/api/auth/register` | public | Creates an account. The role is always `Estudante`, set by the server. `username` accepts unaccented letters, digits, dots, hyphens and underscores. |
 | `POST` | `/api/auth/login` | public | Takes `username` (username or email) and `password`; returns the token. |
 | `POST` | `/api/auth/logout` | authenticated | Invalidates the token used in the request. |
 | `GET` | `/api/auth/me` | authenticated | Data of the user who owns the token. |
