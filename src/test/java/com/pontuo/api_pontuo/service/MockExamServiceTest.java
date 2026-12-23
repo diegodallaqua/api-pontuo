@@ -400,6 +400,35 @@ class MockExamServiceTest {
             assertEquals("simulado já iniciado: id=1", ex.getMessage());
             verify(repository, never()).save(any());
         }
+
+        @Test
+        @DisplayName("recusa iniciar com outro simulado do mesmo dono em andamento")
+        void deveRecusarComOutroEmAndamento() {
+            simuladoExiste();
+            outroIniciadoHa(89);
+
+            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> service.start(1L));
+
+            assertEquals("finalize o simulado em andamento antes de iniciar outro: id=2", ex.getMessage());
+            verify(repository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("simulado abandonado, com o prazo vencido, não impede iniciar outro")
+        void deveIgnorarOutroComPrazoVencido() {
+            simuladoExiste();
+            outroIniciadoHa(91);
+            when(repository.save(any(MockExam.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+            assertNotNull(service.start(1L).getStartedAt());
+        }
+
+        private void outroIniciadoHa(int minutos) {
+            MockExam outro = new MockExam("Outro simulado", (short) 10, (short) 90, aluno);
+            outro.setId(2L);
+            outro.setStartedAt(LocalDateTime.now().minusMinutes(minutos));
+            when(repository.findByUserIdAndStartedAtIsNotNullAndFinishedAtIsNull(USER_ID)).thenReturn(List.of(outro));
+        }
     }
 
     @Nested

@@ -42,7 +42,8 @@ info:
     | `/api/performance/users/**` | `403` | qualquer usuário |
     | `/api/users/**`, `/api/user-roles/**` | `403` | permitido |
 
-    O gabarito (`rightAnswer`) e a resolução (`explanation`) não são enviados ao estudante antes da finalização do simulado.
+    O gabarito (`rightAnswer`) e a resolução (`explanation`) não são enviados ao estudante antes da finalização do simulado:
+    chegam na revisão (`GET /api/mock-exams/{id}/review`). Cada estudante tem um simulado em andamento por vez.
 
     ## Paginação e busca
 
@@ -3603,6 +3604,8 @@ paths:
       description: |-
         Grava `startedAt`. Só a partir daqui as questões podem ser respondidas. O prazo passa a ser `startedAt + maxTime` minutos.
 
+        Recusado (`409`) se o dono tiver outro simulado em andamento: iniciado, não finalizado e dentro do prazo.
+
         **Acesso:** usuário autenticado. O estudante só acessa os próprios registros (`403` nos de outra pessoa); o administrador acessa todos.
 
         **Exemplo cURL**
@@ -3649,8 +3652,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorMessage"
-              example:
-                message: "simulado já iniciado: id=1"
+              examples:
+                iniciado:
+                  summary: "Simulado já iniciado"
+                  value:
+                    message: "simulado já iniciado: id=1"
+                emAndamento:
+                  summary: "Outro simulado em andamento"
+                  value:
+                    message: "finalize o simulado em andamento antes de iniciar outro: id=2"
   /api/mock-exams/{id}/finish:
     post:
       tags:

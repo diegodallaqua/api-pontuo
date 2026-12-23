@@ -42,13 +42,14 @@ users.
   has answer options A to E, with no repeated letter and a single correct
   option, and may have images. The listing is paginated and its filters
   combine; `GET /api/questions/draw` draws questions to assemble a mock exam
-  on the server. The correct option is never sent to students.
+  on the server. Students only get the answer key in the mock exam review,
+  after finishing it.
 - **Mock exams**: students create mock exams with a number of questions and a
-  time limit, then start, answer and finish them. On finish the server grades
-  the exam, computes correct answers and accuracy, and locks it. A question
-  cannot appear twice in the same mock exam, a mock exam cannot hold more
-  questions than `numQuestions`, and the selected option must belong to the
-  answered question. Each student only sees their own mock exams.
+  time limit, then start (one at a time), answer and finish them. On finish
+  the server grades the exam, computes correct answers and accuracy, and locks
+  it. A question cannot appear twice in the same mock exam, a mock exam cannot
+  hold more questions than `numQuestions`, and the selected option must belong
+  to the answered question. Each student only sees their own mock exams.
 - **Performance**: overview, accuracy by knowledge area, subject, topic and
   difficulty, weakest topics and progress over time, computed from finished
   mock exams.
@@ -359,11 +360,12 @@ question's own subject (or area) and the subject (or area) of its topic.
 the server, not by downloading the catalog to the client. When fewer questions
 match than requested, it returns the ones that match.
 
-### The correct option is not sent to students
+### Students only get the answer key in the review
 
-`rightAnswer` is only filled in for administrators, who need it to review the
-catalog; for students the field is left out of the JSON entirely, so the answer
-key cannot reach the client. Explanations are also null in catalog,
+The answer key and the explanations reach students after finishing, through
+`GET /api/mock-exams/{id}/review`. In the catalog, `rightAnswer` is only filled
+in for administrators, who need it to review the content; for students the
+field is left out of the JSON entirely. Explanations are also null in catalog,
 option and image responses. In `/api/mock-exam-questions`, students receive
 `correct` and the explanation with values only after finishing; administrators can review
 them earlier. Grading is frozen when the answer is given (`is_correct`): if
@@ -376,7 +378,7 @@ change.
 |---|---|---|
 | Create | `POST /api/mock-exams` | Body: `name`, `numQuestions`, `maxTime` and an optional `userId`. Without `userId`, the owner is the token's user; only administrators create mock exams for someone else. |
 | Assemble | `POST /api/mock-exam-questions` | Links questions, up to `numQuestions`. Allowed before the start. |
-| Start | `POST /api/mock-exams/{id}/start` | Sets `startedAt`. Questions can only be answered from here on. |
+| Start | `POST /api/mock-exams/{id}/start` | Sets `startedAt`. Questions can only be answered from here on. `409` if the owner has another mock exam in progress. |
 | Answer | `POST` or `PUT /api/mock-exam-questions` | Body: `mockExamId`, `questionId`, `answerOptionId`. The server records `answeredAt` and the grading; a null `answerOptionId` clears the answer. |
 | Finish | `POST /api/mock-exams/{id}/finish` | Computes and stores `answeredCount`, `correctCount` and `accuracy`, locks the mock exam and returns the report. |
 | Read the report | `GET /api/mock-exams/{id}/result` | Mock exam and accuracy per subject, computed from the answers (empty list before finishing). Each subject has the same format as `/api/performance/me/subjects`. |
@@ -393,6 +395,9 @@ Rules:
   current classification: if an administrator reclassifies a question, the
   report, the per-subject analysis and the evolution change together. The
   database ensures a question has a topic OR a subject (`CHECK`).
+- Each student has one mock exam in progress at a time, so they cannot open
+  another one with the same questions and see the answer key during the exam.
+  Finishing the first one, or its deadline passing, releases the next.
 - Once finished, the mock exam and its answers do not change: `PUT` and
   `DELETE` on its questions and `PUT` on the mock exam return `409`. Deleting
   the mock exam is still allowed and removes its answers too.

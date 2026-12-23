@@ -249,6 +249,46 @@ class PerformanceFlowTest {
         }
 
         @Test
+        @DisplayName("outro simulado com a mesma questão não entrega o gabarito durante a prova")
+        void naoDeveEntregarGabaritoPorOutroSimulado() throws Exception {
+            mockMvc.perform(post("/api/mock-exams/{id}/start", simulado.getId()).with(como(aluno)))
+                    .andExpect(status().isOk());
+            vincular(genetica, null);
+            MockExam outro = fixtures.simulado("Simulado com a mesma questão", 1, aluno);
+            mockMvc.perform(post("/api/mock-exam-questions").with(como(aluno))
+                            .contentType(MediaType.APPLICATION_JSON).content(vinculoJson(outro, genetica, null)))
+                    .andExpect(status().isCreated());
+
+            mockMvc.perform(post("/api/mock-exams/{id}/start", outro.getId()).with(como(aluno)))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value(
+                            "finalize o simulado em andamento antes de iniciar outro: id=" + simulado.getId()));
+            mockMvc.perform(post("/api/mock-exams/{id}/finish", outro.getId()).with(como(aluno)))
+                    .andExpect(status().isConflict());
+            mockMvc.perform(get("/api/mock-exams/{id}/review", outro.getId()).with(como(aluno)))
+                    .andExpect(status().isConflict());
+
+            mockMvc.perform(post("/api/mock-exams/{id}/finish", simulado.getId()).with(como(aluno)))
+                    .andExpect(status().isOk());
+            mockMvc.perform(post("/api/mock-exams/{id}/start", outro.getId()).with(como(aluno)))
+                    .andExpect(status().isOk());
+        }
+
+        @Test
+        @DisplayName("prazo vencido e simulado de outro estudante não impedem iniciar")
+        void deveIniciarComOutroVencidoOuDeOutraPessoa() throws Exception {
+            simulado.setStartedAt(LocalDateTime.now().minusMinutes(91));
+            mockExamRepository.saveAndFlush(simulado);
+            MockExam deOutraPessoa = fixtures.simulado("Em andamento", 1, fixtures.estudante("junit_desempenho_outro"));
+            deOutraPessoa.setStartedAt(LocalDateTime.now());
+            mockExamRepository.saveAndFlush(deOutraPessoa);
+
+            mockMvc.perform(post("/api/mock-exams/{id}/start", fixtures.simulado("Próximo", 1, aluno).getId())
+                            .with(como(aluno)))
+                    .andExpect(status().isOk());
+        }
+
+        @Test
         @DisplayName("a revisão traz resposta, gabarito e explicação na ordem da prova")
         void deveRevisarSimuladoFinalizado() throws Exception {
             genetica.setExplanation("A segunda lei de Mendel explica a segregação independente.");

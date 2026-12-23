@@ -40,12 +40,13 @@ A API é stateless, autenticada por JWT e separa o acesso em dois perfis:
   alternativas de A a E, sem letra repetida e com uma única alternativa
   correta, e pode ter imagens. A listagem é paginada e os filtros se combinam;
   `GET /api/questions/draw` sorteia questões para montar o simulado no
-  servidor. O gabarito nunca vai para o estudante.
+  servidor. O estudante só recebe o gabarito na revisão do simulado, depois
+  de finalizá-lo.
 - **Simulados**: o estudante cria simulados com número de questões e tempo
-  máximo, inicia, responde e finaliza. Na finalização o servidor corrige,
-  calcula acertos e aproveitamento e trava o simulado. Uma questão não se
-  repete no mesmo simulado, o simulado não recebe mais questões do que
-  `numQuestions` e a alternativa marcada precisa pertencer à questão
+  máximo, inicia (um por vez), responde e finaliza. Na finalização o
+  servidor corrige, calcula acertos e aproveitamento e trava o simulado. Uma
+  questão não se repete no mesmo simulado, o simulado não recebe mais questões
+  do que `numQuestions` e a alternativa marcada precisa pertencer à questão
   respondida. Cada estudante só enxerga os próprios simulados.
 - **Desempenho**: resumo, aproveitamento por área do conhecimento, matéria,
   tópico e dificuldade, tópicos mais fracos e evolução simulado a simulado,
@@ -357,12 +358,13 @@ da própria questão e a do tópico dela.
 sem o cliente baixar o catálogo para escolher. Quando há menos questões que o
 pedido, devolve as que existem.
 
-### O gabarito não vai para o estudante
+### O gabarito só chega ao estudante na revisão
 
-`rightAnswer` só é preenchido para o administrador, que precisa dele para
-revisar o cadastro; para o estudante o campo nem aparece no JSON, então a
-resposta certa não chega ao cliente. A explicação também fica nula nas consultas
-de catálogo, alternativas e imagens. Em `/api/mock-exam-questions`, `correct`
+O gabarito e a explicação são entregues ao estudante depois da finalização, em
+`GET /api/mock-exams/{id}/review`. No catálogo, `rightAnswer` só é preenchido
+para o administrador, que precisa dele para revisar o cadastro; para o
+estudante o campo nem aparece no JSON. A explicação também fica nula nas
+consultas de catálogo, alternativas e imagens. Em `/api/mock-exam-questions`, `correct`
 e a explicação só têm valor para o estudante depois da finalização; o
 administrador pode revisar esses dados antes. A correção é congelada no momento da resposta
 (`is_correct`): se o administrador corrigir o gabarito depois, o histórico do
@@ -374,7 +376,7 @@ estudante não muda.
 |---|---|---|
 | Criar | `POST /api/mock-exams` | Corpo: `name`, `numQuestions`, `maxTime` e `userId` opcional. Sem `userId`, o dono é o usuário do token; só o administrador cria para outra pessoa. |
 | Montar | `POST /api/mock-exam-questions` | Vincula questões, no máximo `numQuestions`. Pode ser feito antes do início. |
-| Iniciar | `POST /api/mock-exams/{id}/start` | Grava `startedAt`. Só a partir daqui as questões podem ser respondidas. |
+| Iniciar | `POST /api/mock-exams/{id}/start` | Grava `startedAt`. Só a partir daqui as questões podem ser respondidas. `409` se o dono tiver outro simulado em andamento. |
 | Responder | `POST` ou `PUT /api/mock-exam-questions` | Corpo: `mockExamId`, `questionId`, `answerOptionId`. O servidor registra `answeredAt` e a correção; `answerOptionId` nulo limpa a resposta. |
 | Finalizar | `POST /api/mock-exams/{id}/finish` | Calcula e grava `answeredCount`, `correctCount` e `accuracy`, trava o simulado e devolve o boletim. |
 | Consultar o boletim | `GET /api/mock-exams/{id}/result` | Simulado e aproveitamento por matéria, calculado das respostas (lista vazia antes da finalização). Cada matéria vem no mesmo formato de `/api/performance/me/subjects`. |
@@ -390,6 +392,9 @@ Regras:
   se o administrador reclassificar uma questão, o boletim, a análise por
   matéria e a evolução mudam juntos. O banco garante que a questão tem tópico
   OU matéria (`CHECK`).
+- Cada estudante tem um simulado em andamento por vez, para não abrir outro
+  com as mesmas questões e ver o gabarito durante a prova. Finalizar o
+  primeiro, ou o prazo dele vencer, libera o próximo.
 - Depois de finalizado, o simulado e as respostas não mudam: `PUT` e `DELETE`
   nas questões e `PUT` no simulado respondem `409`. Excluir o simulado
   continua permitido e leva as respostas junto.
