@@ -52,7 +52,7 @@ class AuthControllerTest {
     void autenticarMaria() {
         jwt = Jwt.withTokenValue("token")
                 .header("alg", "HS256")
-                .subject("maria")
+                .subject("7")
                 .jti("jti-1")
                 .expiresAt(Instant.now().plus(Duration.ofHours(1)))
                 .build();
@@ -78,10 +78,10 @@ class AuthControllerTest {
     @Test
     @DisplayName("/me falha quando o usuário do token não existe mais")
     void deveFalharQuandoUsuarioDoTokenNaoExiste() {
-        when(userService.findByUsername("maria")).thenReturn(Optional.empty());
+        when(userService.findById(7L)).thenReturn(Optional.empty());
 
         EntityNotFoundException ex = assertThrows(EntityNotFoundException.class, () -> controller.me(jwt));
 
-        assertEquals("User não encontrado: username=maria", ex.getMessage());
+        assertEquals("User não encontrado: id=7", ex.getMessage());
     }
 }

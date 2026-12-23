@@ -62,7 +62,7 @@ class MockExamRulesTest {
     }
 
     private static JwtRequestPostProcessor comoAluno(User aluno) {
-        return jwt().jwt(token -> token.subject(aluno.getUsername()))
+        return jwt().jwt(token -> token.subject(String.valueOf(aluno.getId())))
                 .authorities(new SimpleGrantedAuthority("ROLE_ESTUDANTE"));
     }
 

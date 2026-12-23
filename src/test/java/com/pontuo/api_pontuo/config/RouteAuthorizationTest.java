@@ -21,6 +21,7 @@ import com.pontuo.api_pontuo.service.StateService;
 import com.pontuo.api_pontuo.service.UserRoleService;
 import com.pontuo.api_pontuo.service.UserService;
 import com.pontuo.api_pontuo.support.WithApiSecurity;
+import jakarta.servlet.DispatcherType;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -133,6 +134,17 @@ class RouteAuthorizationTest {
         void deveExigirTokenNasRotasDaConta() throws Exception {
             mockMvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());
             mockMvc.perform(post("/api/auth/logout")).andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        @DisplayName("erro interno chega como 500, mas /error não abre para requisições diretas")
+        void deveResponderErroInternoSemPedirToken() throws Exception {
+            mockMvc.perform(get("/error").with(request -> {
+                        request.setDispatcherType(DispatcherType.ERROR);
+                        return request;
+                    }))
+                    .andExpect(status().isInternalServerError());
+            mockMvc.perform(get("/error")).andExpect(status().isUnauthorized());
         }
 
         @Test

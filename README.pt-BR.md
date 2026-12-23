@@ -214,10 +214,12 @@ O cadastro público só cria estudantes, e a gestão de usuários exige perfil d
 administrador. Promova a primeira conta direto no banco:
 
 ```sql
-UPDATE users SET user_role_id = 1 WHERE username = 'maria';
+UPDATE users SET user_role_id = 1, token_version = token_version + 1 WHERE username = 'maria';
 ```
 
-Faça login de novo para receber um token com o perfil atualizado.
+Faça login de novo para receber um token com o perfil atualizado. Somar 1 em
+`token_version` invalida os tokens já emitidos; faça o mesmo sempre que mudar
+perfil ou senha direto no banco.
 
 ## Banco de dados e migrations
 
@@ -436,7 +438,7 @@ Respostas de erro:
 |---|---|---|
 | `400` | Corpo da requisição, parâmetro de query ou id do path inválido (zero, negativo ou não numérico) | Mensagem por campo ou parâmetro: `{"stage": "stage é obrigatório"}`, `{"id": "id deve ser maior que zero"}` |
 | `400` | JSON malformado ou com campo no tipo errado | `{"message": "..."}` |
-| `401` | Sem token, token inválido, expirado ou revogado; ou login incorreto | `{"message": "..."}` |
+| `401` | Sem token, token inválido, expirado, revogado ou anterior a uma mudança na conta; ou login incorreto | `{"message": "..."}` |
 | `403` | Perfil sem permissão para o recurso, ou registro de outro usuário | `{"message": "..."}` |
 | `404` | Registro ou registro relacionado não encontrado, ou rota inexistente | `{"message": "Address não encontrado: id=99"}` |
 | `405` | Método HTTP não aceito pela rota | `{"message": "..."}` com os métodos aceitos, mais o header `Allow` |
@@ -554,6 +556,13 @@ compartilhada entre instâncias. Para rodar em mais de um servidor, troque o
 `TokenRevocationService` por um armazenamento compartilhado, como Redis ou uma
 tabela no banco.
 
+### Mudança na conta
+
+O token guarda o id do usuário e a versão da conta (`users.token_version`),
+conferidos no banco em toda requisição. Alterar o usuário em
+`PUT /api/users/{id}` soma 1 nessa versão, então os tokens que ele já tinha
+passam a receber `401`, assim como os de uma conta excluída.
+
 ## Testes
 
 Os testes são automatizados com JUnit, Mockito e MockMvc. Para rodar a suíte:
@@ -610,7 +619,7 @@ sustenta, visível também no Javadoc gerado.
 | **Singleton** | `service`, `controller`, `security`, `config` | Todo componente (`@Service`, `@RestController`, `@Component`, `@Bean`) é um bean de escopo singleton: o contêiner cria uma instância e a injeta por construtor. Sem campo estático nem `getInstance()`, o que mantém as classes testáveis com mocks. |
 | **Repository** | [`repository`](src/main/java/com/pontuo/api_pontuo/repository) | Cada interface estende `JpaRepository` e expõe consultas em termos de domínio (`findByUsername`, `existsByEmail`). O Spring Data gera a implementação em tempo de execução. |
 | **Facade** | [`controller`](src/main/java/com/pontuo/api_pontuo/controller) | Cada controller expõe uma rota simples e esconde do cliente o service, os repositórios, a validação e a conversão DTO ↔ entidade. Exemplo comentado: [`AddressController`](src/main/java/com/pontuo/api_pontuo/controller/AddressController.java). |
-| **Strategy** | [`security`](src/main/java/com/pontuo/api_pontuo/security) | Pontos de extensão do Spring Security definidos como interface: `AppUserDetailsService` (`UserDetailsService`), `RevokedTokenValidator` (`OAuth2TokenValidator<Jwt>`) e o `PasswordEncoder` escolhido em um único `@Bean`. Quem chama depende da interface, não da implementação. |
+| **Strategy** | [`security`](src/main/java/com/pontuo/api_pontuo/security) | Pontos de extensão do Spring Security definidos como interface: `AppUserDetailsService` (`UserDetailsService`), `RevokedTokenValidator` e `TokenVersionValidator` (`OAuth2TokenValidator<Jwt>`) e o `PasswordEncoder` escolhido em um único `@Bean`. Quem chama depende da interface, não da implementação. |
 
 Diferença em relação ao lab: lá o Strategy é aplicado também na camada de
 negócio (`ClienteService` + `ClienteServiceImpl`). Aqui cada domínio tem uma

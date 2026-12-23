@@ -1,5 +1,6 @@
 package com.pontuo.api_pontuo.security;
 
+import com.pontuo.api_pontuo.entity.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -47,25 +48,30 @@ class JwtServiceTest {
     private ArgumentCaptor<JwtEncoderParameters> parametros;
 
     private JwtService service;
+    private User maria;
     private Authentication loginDeAdministrador;
 
     @BeforeEach
     void setUp() {
         service = new JwtService(encoder, ISSUER, EXPIRATION_MINUTES);
 
-        loginDeAdministrador = UsernamePasswordAuthenticationToken.authenticated("maria", null, List.of(
+        maria = new User("maria", "maria@pontuo.com", null, null);
+        maria.setId(7L);
+        loginDeAdministrador = UsernamePasswordAuthenticationToken.authenticated(new AppUserDetails(maria), null, List.of(
                 new SimpleGrantedAuthority("ROLE_ADMINISTRADOR"),
                 FactorGrantedAuthority.fromAuthority(FactorGrantedAuthority.PASSWORD_AUTHORITY)));
 
         when(encoder.encode(any())).thenReturn(Jwt.withTokenValue("token-assinado")
                 .header("alg", "HS256")
-                .subject("maria")
+                .subject("7")
                 .build());
     }
 
     @Test
-    @DisplayName("grava emissor, subject, jti e roles que o decoder espera ler")
+    @DisplayName("grava emissor, id do usuário, jti, roles e versão que o decoder espera ler")
     void deveGravarClaimsDoContrato() {
+        maria.invalidateTokens();
+
         service.issue(loginDeAdministrador);
 
         verify(encoder).encode(parametros.capture());
@@ -73,15 +79,16 @@ class JwtServiceTest {
         assertAll(
                 () -> assertEquals(MacAlgorithm.HS256, parametros.getValue().getJwsHeader().getAlgorithm()),
                 () -> assertEquals(ISSUER, claims.getClaimAsString(JwtClaimNames.ISS)),
-                () -> assertEquals("maria", claims.getSubject()),
+                () -> assertEquals("7", claims.getSubject()),
                 () -> assertNotNull(claims.getId()),
-                () -> assertEquals("ADMINISTRADOR", claims.getClaimAsString(JwtService.ROLES_CLAIM)));
+                () -> assertEquals("ADMINISTRADOR", claims.getClaimAsString(JwtService.ROLES_CLAIM)),
+                () -> assertEquals(1, claims.<Integer>getClaim(JwtService.VERSION_CLAIM)));
     }
 
     @Test
     @DisplayName("deixa de fora do claim roles as authorities que não são de perfil")
     void deveIgnorarAuthoritiesSemPrefixoRole() {
-        Authentication semPerfil = UsernamePasswordAuthenticationToken.authenticated("joao", null, List.of(
+        Authentication semPerfil = UsernamePasswordAuthenticationToken.authenticated(new AppUserDetails(maria), null, List.of(
                 FactorGrantedAuthority.fromAuthority(FactorGrantedAuthority.PASSWORD_AUTHORITY)));
 
         service.issue(semPerfil);

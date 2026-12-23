@@ -47,10 +47,6 @@ public class UserService {
         return repository.findById(id);
     }
 
-    public Optional<User> findByUsername(String username) {
-        return repository.findByUsername(username);
-    }
-
     public User create(User user, Long userRoleId) {
         if (repository.existsByUsername(user.getUsername())) {
             throw new IllegalArgumentException(
@@ -99,6 +95,7 @@ public class UserService {
         if (updated.getPassword() != null && !updated.getPassword().isBlank()) {
             existing.setPassword(passwordEncoder.encode(updated.getPassword()));
         }
+        existing.invalidateTokens();
         return repository.save(existing);
     }
 

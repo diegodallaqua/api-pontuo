@@ -4,8 +4,10 @@ import com.pontuo.api_pontuo.security.JsonSecurityErrorWriter;
 import com.pontuo.api_pontuo.security.JwtService;
 import com.pontuo.api_pontuo.security.RevokedTokenValidator;
 import com.pontuo.api_pontuo.security.Roles;
+import com.pontuo.api_pontuo.security.TokenVersionValidator;
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -86,6 +88,8 @@ public class SecurityConfig {
             .sessionManagement(session ->
                     session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
+                    // Falha ao validar o token (ex.: banco fora do ar) responde 500, e não 401.
+                    .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                     // Rotas públicas da API: obter um token e criar conta de estudante.
                     .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register")
                             .permitAll()
@@ -174,14 +178,16 @@ public class SecurityConfig {
     @Bean
     public JwtDecoder jwtDecoder(SecretKey jwtSecretKey,
                                  @Value("${security.jwt.issuer}") String issuer,
-                                 RevokedTokenValidator revokedTokenValidator) {
+                                 RevokedTokenValidator revokedTokenValidator,
+                                 TokenVersionValidator tokenVersionValidator) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtSecretKey)
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
-        // Além de expiração e emissor, recusa tokens já invalidados pelo logout.
+        // Além de expiração e emissor, recusa tokens invalidados por logout ou mudança na conta.
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(issuer),
-                revokedTokenValidator));
+                revokedTokenValidator,
+                tokenVersionValidator));
         return decoder;
     }
 

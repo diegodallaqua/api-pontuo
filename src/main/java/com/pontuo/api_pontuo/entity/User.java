@@ -41,6 +41,9 @@ public class User {
     @JoinColumn(name = "user_role_id", nullable = false)
     private UserRole userRole;
 
+    @Column(name = "token_version", nullable = false)
+    private int tokenVersion;
+
     public User() {
     }
 
@@ -116,5 +119,14 @@ public class User {
 
     public void setUserRole(UserRole userRole) {
         this.userRole = userRole;
+    }
+
+    public int getTokenVersion() {
+        return tokenVersion;
+    }
+
+    /** Os tokens já emitidos guardam a versão anterior e passam a ser recusados. */
+    public void invalidateTokens() {
+        tokenVersion++;
     }
 }

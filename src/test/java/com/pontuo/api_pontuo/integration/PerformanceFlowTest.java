@@ -102,7 +102,7 @@ class PerformanceFlowTest {
     }
 
     private static JwtRequestPostProcessor como(User usuario) {
-        return jwt().jwt(token -> token.subject(usuario.getUsername()))
+        return jwt().jwt(token -> token.subject(String.valueOf(usuario.getId())))
                 .authorities(new SimpleGrantedAuthority("ROLE_ESTUDANTE"));
     }
 

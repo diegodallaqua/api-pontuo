@@ -1,8 +1,12 @@
 package com.pontuo.api_pontuo.config;
 
+import com.pontuo.api_pontuo.entity.User;
+import com.pontuo.api_pontuo.repository.UserRepository;
+import com.pontuo.api_pontuo.security.AppUserDetails;
 import com.pontuo.api_pontuo.security.JwtService;
 import com.pontuo.api_pontuo.security.RevokedTokenValidator;
 import com.pontuo.api_pontuo.security.TokenRevocationService;
+import com.pontuo.api_pontuo.security.TokenVersionValidator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -35,6 +39,8 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @DisplayName("SecurityConfig")
 class SecurityConfigTest {
@@ -43,6 +49,13 @@ class SecurityConfigTest {
     private static final String SECRET = "segredo-de-teste-com-mais-de-32-bytes!!";
 
     private final SecurityConfig config = new SecurityConfig();
+    private final UserRepository userRepository = mock(UserRepository.class);
+
+    /** Conta id=7 na versão 0, a dona dos tokens dos testes. */
+    @BeforeEach
+    void simularConta() {
+        when(userRepository.existsByIdAndTokenVersion(7L, 0)).thenReturn(true);
+    }
 
     @Nested
     @DisplayName("jwtSecretKey")
@@ -85,7 +98,8 @@ class SecurityConfigTest {
             SecretKey chave = config.jwtSecretKey(SECRET);
             encoder = config.jwtEncoder(chave);
             revocationService = new TokenRevocationService();
-            decoder = config.jwtDecoder(chave, ISSUER, new RevokedTokenValidator(revocationService));
+            decoder = config.jwtDecoder(chave, ISSUER, new RevokedTokenValidator(revocationService),
+                    new TokenVersionValidator(userRepository));
         }
 
         @Test
@@ -93,7 +107,7 @@ class SecurityConfigTest {
         void deveAceitarTokenValido() {
             Jwt jwt = decoder.decode(assinar(encoder, claimsValidas().build()));
 
-            assertEquals("maria", jwt.getSubject());
+            assertEquals("7", jwt.getSubject());
         }
 
         @Test
@@ -126,6 +140,15 @@ class SecurityConfigTest {
         void deveRecusarTokenRevogado() {
             String token = assinar(encoder, claimsValidas().build());
             revocationService.revoke(decoder.decode(token));
+
+            assertThrows(BadJwtException.class, () -> decoder.decode(token));
+        }
+
+        @Test
+        @DisplayName("recusa token de uma versão anterior da conta")
+        void deveRecusarVersaoAnterior() {
+            String token = assinar(encoder, claimsValidas().build());
+            when(userRepository.existsByIdAndTokenVersion(7L, 0)).thenReturn(false);
 
             assertThrows(BadJwtException.class, () -> decoder.decode(token));
         }
@@ -164,8 +187,11 @@ class SecurityConfigTest {
         void deveIntegrarEmissaoLeituraEConversao() {
             SecretKey chave = config.jwtSecretKey(SECRET);
             JwtService jwtService = new JwtService(config.jwtEncoder(chave), ISSUER, 120);
-            JwtDecoder decoder = config.jwtDecoder(chave, ISSUER, new RevokedTokenValidator(new TokenRevocationService()));
-            Authentication login = UsernamePasswordAuthenticationToken.authenticated("maria", null, List.of(
+            JwtDecoder decoder = config.jwtDecoder(chave, ISSUER, new RevokedTokenValidator(new TokenRevocationService()),
+                    new TokenVersionValidator(userRepository));
+            User maria = new User("maria", "maria@pontuo.com", null, null);
+            maria.setId(7L);
+            Authentication login = UsernamePasswordAuthenticationToken.authenticated(new AppUserDetails(maria), null, List.of(
                     new SimpleGrantedAuthority("ROLE_ADMINISTRADOR"),
                     FactorGrantedAuthority.fromAuthority(FactorGrantedAuthority.PASSWORD_AUTHORITY)));
 
@@ -173,7 +199,7 @@ class SecurityConfigTest {
             AbstractAuthenticationToken autenticacao = config.jwtAuthenticationConverter().convert(jwt);
 
             assertAll(
-                    () -> assertEquals("maria", autenticacao.getName()),
+                    () -> assertEquals("7", autenticacao.getName()),
                     () -> assertEquals(Set.of("ROLE_ADMINISTRADOR"), roles(autenticacao)));
         }
 
@@ -189,11 +215,12 @@ class SecurityConfigTest {
         Instant agora = Instant.now();
         return JwtClaimsSet.builder()
                 .issuer(ISSUER)
-                .subject("maria")
+                .subject("7")
                 .id(UUID.randomUUID().toString())
                 .issuedAt(agora)
                 .expiresAt(agora.plus(Duration.ofHours(1)))
-                .claim(JwtService.ROLES_CLAIM, "ESTUDANTE");
+                .claim(JwtService.ROLES_CLAIM, "ESTUDANTE")
+                .claim(JwtService.VERSION_CLAIM, 0);
     }
 
     private static String assinar(JwtEncoder encoder, JwtClaimsSet claims) {

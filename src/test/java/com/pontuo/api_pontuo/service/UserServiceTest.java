@@ -216,6 +216,9 @@ class UserServiceTest {
             assertThat(result.getEmail()).isEqualTo("diego2@pontuo.com");
             assertThat(result.getBirthDate()).isEqualTo(LocalDate.of(1999, 1, 2));
             assertThat(result.getPassword()).isEqualTo("$2a$10$hash-novo");
+            assertThat(result.getTokenVersion())
+                    .as("a versão muda para derrubar os tokens já emitidos")
+                    .isEqualTo(1);
         }
 
         @Test
@@ -359,14 +362,6 @@ class UserServiceTest {
                     .hasMessageContaining("UserRole não encontrada: id=99");
 
             verify(repository, never()).search(any(), any(), any());
-        }
-
-        @Test
-        @DisplayName("findByUsername delega ao repositório")
-        void deveBuscarPorUsername() {
-            when(repository.findByUsername("diego")).thenReturn(Optional.of(newUser));
-
-            assertThat(service.findByUsername("diego")).contains(newUser);
         }
     }
 }

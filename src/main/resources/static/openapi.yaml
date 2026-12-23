@@ -64,7 +64,7 @@ info:
     |---|---|---|
     | `400` | Corpo, parâmetro de query ou id do path inválido (zero, negativo ou não numérico) | Uma mensagem por campo: `{"name": "name é obrigatório"}`, `{"id": "id deve ser maior que zero"}` |
     | `400` | JSON malformado ou com campo no tipo errado | `{"message": "..."}` |
-    | `401` | Sem token, token inválido/expirado/revogado, ou login incorreto | `{"message": "..."}` |
+    | `401` | Sem token, token inválido/expirado/revogado ou anterior a uma mudança na conta, ou login incorreto | `{"message": "..."}` |
     | `403` | Perfil sem permissão, ou registro de outro usuário | `{"message": "..."}` |
     | `404` | Registro ou registro relacionado não encontrado, ou rota inexistente | `{"message": "Address não encontrado: id=99"}` |
     | `405` | Método HTTP não aceito pela rota | `{"message": "..."}`, com os métodos aceitos e o header `Allow` |
@@ -313,14 +313,6 @@ paths:
                 $ref: "#/components/schemas/UserResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "404":
-          description: "Registro (ou registro relacionado) não encontrado."
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorMessage"
-              example:
-                message: "User não encontrado: username=maria"
   /api/states:
     get:
       tags:
@@ -5088,7 +5080,8 @@ paths:
       description: |-
         Atualiza o usuário informado. O corpo substitui todos os campos.
 
-        A senha é gravada com BCrypt e nunca volta na resposta.
+        A senha é gravada com BCrypt e nunca volta na resposta. Os tokens que o usuário já tinha deixam de valer
+        (`401`): ele precisa fazer login de novo.
 
         **Acesso:** somente administrador.
 
@@ -5169,7 +5162,7 @@ paths:
       operationId: deleteUser
       summary: "Excluir usuário"
       description: |-
-        Usuário com simulados não pode ser excluído.
+        Usuário com simulados não pode ser excluído. Os tokens do usuário excluído deixam de valer (`401`).
 
         **Acesso:** somente administrador.
 
@@ -5504,7 +5497,7 @@ components:
         default: 20
   responses:
     Unauthorized:
-      description: "Sem token, ou token inválido, expirado ou revogado pelo logout. A resposta traz o header `WWW-Authenticate: Bearer`."
+      description: "Sem token, ou token inválido, expirado, revogado pelo logout ou anterior a uma mudança na conta. A resposta traz o header `WWW-Authenticate: Bearer`."
       headers:
         WWW-Authenticate:
           schema:
@@ -5643,7 +5636,7 @@ components:
           example: Bearer
         accessToken:
           type: string
-          example: eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJhcGktcG9udHVvIiwic3ViIjoibWFyaWEifQ.sig
+          example: eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJhcGktcG9udHVvIiwic3ViIjoiNyJ9.sig
         expiresIn:
           type: integer
           format: int64

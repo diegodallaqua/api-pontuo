@@ -20,25 +20,39 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.JwtRequestPostProcessor;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -55,13 +69,18 @@ class AuthControllerFlowTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @MockitoBean
+    /** Mock fornecido por {@link WithApiSecurity}. */
+    @Autowired
     private UserRepository userRepository;
 
     @MockitoBean
     private UserRoleRepository userRoleRepository;
 
-    private final Map<String, User> usuariosPorUsername = new HashMap<>();
+    @Autowired
+    private JwtEncoder jwtEncoder;
+
+    private final Map<Long, User> usuarios = new HashMap<>();
+    private long ultimoId;
 
     @BeforeEach
     void simularBanco() {
@@ -76,27 +95,34 @@ class AuthControllerFlowTest {
         when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
             User user = invocation.getArgument(0);
             if (user.getId() == null) {
-                user.setId(usuariosPorUsername.size() + 1L);
+                user.setId(++ultimoId);
             }
-            usuariosPorUsername.put(user.getUsername(), user);
+            usuarios.put(user.getId(), user);
             return user;
         });
+        when(userRepository.findById(anyLong()))
+                .thenAnswer(invocation -> Optional.ofNullable(usuarios.get(invocation.<Long>getArgument(0))));
+        when(userRepository.existsById(anyLong()))
+                .thenAnswer(invocation -> usuarios.containsKey(invocation.<Long>getArgument(0)));
+        when(userRepository.existsByIdAndTokenVersion(anyLong(), anyInt()))
+                .thenAnswer(invocation -> buscar(user -> user.getId().equals(invocation.getArgument(0))
+                        && user.getTokenVersion() == invocation.<Integer>getArgument(1)).isPresent());
         when(userRepository.existsByUsername(anyString()))
-                .thenAnswer(invocation -> usuariosPorUsername.containsKey(invocation.<String>getArgument(0)));
+                .thenAnswer(invocation -> buscar(user -> user.getUsername().equals(invocation.getArgument(0))).isPresent());
         when(userRepository.existsByEmail(anyString()))
-                .thenAnswer(invocation -> buscarPorEmail(invocation.getArgument(0)).isPresent());
+                .thenAnswer(invocation -> buscar(user -> user.getEmail().equals(invocation.getArgument(0))).isPresent());
         when(userRepository.findByUsername(anyString()))
-                .thenAnswer(invocation -> Optional.ofNullable(usuariosPorUsername.get(invocation.<String>getArgument(0))));
+                .thenAnswer(invocation -> buscar(user -> user.getUsername().equals(invocation.getArgument(0))));
         when(userRepository.findByEmail(anyString()))
-                .thenAnswer(invocation -> buscarPorEmail(invocation.getArgument(0)));
+                .thenAnswer(invocation -> buscar(user -> user.getEmail().equals(invocation.getArgument(0))));
         when(userRepository.search(any(), any(), any(Pageable.class)))
-                .thenAnswer(invocation -> new PageImpl<>(List.copyOf(usuariosPorUsername.values())));
+                .thenAnswer(invocation -> new PageImpl<>(List.copyOf(usuarios.values())));
+        doAnswer(invocation -> usuarios.remove(invocation.<Long>getArgument(0)))
+                .when(userRepository).deleteById(anyLong());
     }
 
-    private Optional<User> buscarPorEmail(String email) {
-        return usuariosPorUsername.values().stream()
-                .filter(user -> user.getEmail().equals(email))
-                .findFirst();
+    private Optional<User> buscar(Predicate<User> criterio) {
+        return usuarios.values().stream().filter(criterio).findFirst();
     }
 
     @Test
@@ -107,16 +133,14 @@ class AuthControllerFlowTest {
                 .andExpect(jsonPath("$.userRole.description").value("Estudante"))
                 .andExpect(jsonPath("$.password").doesNotExist());
 
-        String respostaDoLogin = login("maria", "SenhaForte123")
+        String bearer = bearer(login("maria", "SenhaForte123")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.expiresIn").value(7200))
                 .andExpect(jsonPath("$.user.username").value("maria"))
-                .andExpect(jsonPath("$.user.password").doesNotExist())
-                .andReturn().getResponse().getContentAsString();
-        String bearer = "Bearer " + JsonPath.read(respostaDoLogin, "$.accessToken");
+                .andExpect(jsonPath("$.user.password").doesNotExist()));
 
-        mockMvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, bearer))
+        consultar("/api/auth/me", bearer)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value("maria"))
                 .andExpect(jsonPath("$.password").doesNotExist());
@@ -124,8 +148,7 @@ class AuthControllerFlowTest {
         mockMvc.perform(post("/api/auth/logout").header(HttpHeaders.AUTHORIZATION, bearer))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, bearer))
-                .andExpect(status().isUnauthorized());
+        consultar("/api/auth/me", bearer).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -133,7 +156,7 @@ class AuthControllerFlowTest {
     void deveGravarSenhaComHash() throws Exception {
         cadastrarMaria();
 
-        String senhaGravada = usuariosPorUsername.get("maria").getPassword();
+        String senhaGravada = usuarios.get(1L).getPassword();
         assertAll(
                 () -> assertNotEquals("SenhaForte123", senhaGravada),
                 () -> assertTrue(senhaGravada.startsWith("$2"), "esperado hash BCrypt, veio " + senhaGravada));
@@ -180,15 +203,52 @@ class AuthControllerFlowTest {
     }
 
     @Test
-    @DisplayName("/me responde 404 quando o usuário do token foi removido depois do login")
-    void deveResponder404ParaUsuarioRemovido() throws Exception {
+    @DisplayName("mudar papel ou senha derruba o token antigo, e o novo login vale com o papel atual")
+    void deveInvalidarTokenAoAlterarConta() throws Exception {
         cadastrarMaria();
-        String resposta = login("maria", "SenhaForte123").andReturn().getResponse().getContentAsString();
-        usuariosPorUsername.remove("maria");
+        alterarMaria("SenhaForte123", 1).andExpect(status().isOk());
+        String tokenDeAdministrador = bearer(login("maria", "SenhaForte123"));
+        consultar("/api/users", tokenDeAdministrador).andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + JsonPath.read(resposta, "$.accessToken")))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.message").value("User não encontrado: username=maria"));
+        alterarMaria("OutraSenha123", 2).andExpect(status().isOk());
+
+        consultar("/api/users", tokenDeAdministrador).andExpect(status().isUnauthorized());
+        String tokenNovo = bearer(login("maria", "OutraSenha123").andExpect(status().isOk()));
+        consultar("/api/users", tokenNovo).andExpect(status().isForbidden());
+        consultar("/api/auth/me", tokenNovo)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userRole.description").value("Estudante"));
+    }
+
+    @Test
+    @DisplayName("excluir a conta derruba o token, mesmo que outra pessoa cadastre o mesmo username")
+    void deveInvalidarTokenDeContaExcluida() throws Exception {
+        cadastrarMaria();
+        String bearer = bearer(login("maria", "SenhaForte123"));
+
+        mockMvc.perform(delete("/api/users/1").with(administrador())).andExpect(status().isNoContent());
+        consultar("/api/auth/me", bearer).andExpect(status().isUnauthorized());
+
+        cadastrarMaria();
+        consultar("/api/auth/me", bearer).andExpect(status().isUnauthorized());
+        consultar("/api/auth/me", bearer(login("maria", "SenhaForte123"))).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("token emitido antes de existir a versão recebe 401, e não 500")
+    void deveRecusarTokenSemVersao() throws Exception {
+        cadastrarMaria();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuer("api-pontuo")
+                .subject("maria")
+                .id("jti-antigo")
+                .expiresAt(Instant.now().plus(Duration.ofHours(1)))
+                .claim(JwtService.ROLES_CLAIM, "ESTUDANTE")
+                .build();
+        String token = jwtEncoder.encode(JwtEncoderParameters.from(
+                JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+
+        consultar("/api/auth/me", "Bearer " + token).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -196,7 +256,7 @@ class AuthControllerFlowTest {
     void naoDeveExporSenhaNaListagem() throws Exception {
         cadastrarMaria();
 
-        mockMvc.perform(get("/api/users").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMINISTRADOR"))))
+        mockMvc.perform(get("/api/users").with(administrador()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].username").value("maria"))
                 .andExpect(jsonPath("$.content[0].password").doesNotExist());
@@ -205,6 +265,28 @@ class AuthControllerFlowTest {
     private void cadastrarMaria() throws Exception {
         mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON).content(CADASTRO_JSON))
                 .andExpect(status().isCreated());
+    }
+
+    /** Alteração feita por um administrador: {@code userRoleId} 1 é Administrador e 2 é Estudante. */
+    private ResultActions alterarMaria(String password, long userRoleId) throws Exception {
+        String corpo = """
+                {"username": "maria", "email": "maria@pontuo.com", "birthDate": "2001-03-09",
+                 "password": "%s", "userRoleId": %d}
+                """.formatted(password, userRoleId);
+        return mockMvc.perform(put("/api/users/1").with(administrador())
+                .contentType(MediaType.APPLICATION_JSON).content(corpo));
+    }
+
+    private ResultActions consultar(String rota, String bearer) throws Exception {
+        return mockMvc.perform(get(rota).header(HttpHeaders.AUTHORIZATION, bearer));
+    }
+
+    private static JwtRequestPostProcessor administrador() {
+        return jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMINISTRADOR"));
+    }
+
+    private static String bearer(ResultActions login) throws Exception {
+        return "Bearer " + JsonPath.read(login.andReturn().getResponse().getContentAsString(), "$.accessToken");
     }
 
     private ResultActions login(String username, String password) throws Exception {

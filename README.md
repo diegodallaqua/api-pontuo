@@ -216,10 +216,12 @@ Public sign-up only creates students, and user management requires the
 administrator role. Promote the first account directly in the database:
 
 ```sql
-UPDATE users SET user_role_id = 1 WHERE username = 'maria';
+UPDATE users SET user_role_id = 1, token_version = token_version + 1 WHERE username = 'maria';
 ```
 
-Log in again to get a token with the updated role.
+Log in again to get a token with the updated role. Adding 1 to `token_version`
+invalidates the tokens already issued; do the same whenever you change a role
+or password directly in the database.
 
 ## Database and migrations
 
@@ -440,7 +442,7 @@ Error responses (messages are returned in Portuguese):
 |---|---|---|
 | `400` | Invalid request body, query parameter or path id (zero, negative or non-numeric) | One message per field or parameter: `{"stage": "stage é obrigatório"}`, `{"id": "id deve ser maior que zero"}` |
 | `400` | Malformed JSON or field with the wrong type | `{"message": "..."}` |
-| `401` | Missing, invalid, expired or revoked token; or wrong login | `{"message": "..."}` |
+| `401` | Missing, invalid, expired or revoked token, or one issued before an account change; or wrong login | `{"message": "..."}` |
 | `403` | Role not allowed to access the resource, or record owned by another user | `{"message": "..."}` |
 | `404` | Record or related record not found, or unknown route | `{"message": "Address não encontrado: id=99"}` |
 | `405` | HTTP method not accepted by the route | `{"message": "..."}` listing the accepted methods, plus the `Allow` header |
@@ -558,6 +560,13 @@ not shared between instances. To run on more than one server, replace
 `TokenRevocationService` with shared storage, such as Redis or a database
 table.
 
+### Account changes
+
+The token holds the user's id and the account version (`users.token_version`),
+both checked against the database on every request. Updating a user with
+`PUT /api/users/{id}` adds 1 to that version, so the tokens they already had
+get `401`, and so do the tokens of a deleted account.
+
 ## Tests
 
 Tests are automated with JUnit, Mockito and MockMvc. To run the suite:
@@ -614,7 +623,7 @@ which also shows up in the generated Javadoc.
 | **Singleton** | `service`, `controller`, `security`, `config` | Every component (`@Service`, `@RestController`, `@Component`, `@Bean`) is a singleton-scoped bean: the container creates one instance and injects it through the constructor. No static field and no `getInstance()`, which keeps the classes testable with mocks. |
 | **Repository** | [`repository`](src/main/java/com/pontuo/api_pontuo/repository) | Each interface extends `JpaRepository` and exposes queries in domain terms (`findByUsername`, `existsByEmail`). Spring Data generates the implementation at runtime. |
 | **Facade** | [`controller`](src/main/java/com/pontuo/api_pontuo/controller) | Each controller exposes one simple route and hides the service, the repositories, request validation and DTO ↔ entity conversion from the client. Documented example: [`AddressController`](src/main/java/com/pontuo/api_pontuo/controller/AddressController.java). |
-| **Strategy** | [`security`](src/main/java/com/pontuo/api_pontuo/security) | Spring Security extension points defined as interfaces: `AppUserDetailsService` (`UserDetailsService`), `RevokedTokenValidator` (`OAuth2TokenValidator<Jwt>`) and the `PasswordEncoder` picked in a single `@Bean`. Callers depend on the interface, not on the implementation. |
+| **Strategy** | [`security`](src/main/java/com/pontuo/api_pontuo/security) | Spring Security extension points defined as interfaces: `AppUserDetailsService` (`UserDetailsService`), `RevokedTokenValidator` and `TokenVersionValidator` (`OAuth2TokenValidator<Jwt>`) and the `PasswordEncoder` picked in a single `@Bean`. Callers depend on the interface, not on the implementation. |
 
 One difference from the lab: there, Strategy is also applied to the business
 layer (`ClienteService` + `ClienteServiceImpl`). Here each domain has a single
