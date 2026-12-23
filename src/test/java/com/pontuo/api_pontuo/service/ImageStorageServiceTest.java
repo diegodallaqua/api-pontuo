@@ -6,6 +6,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -96,6 +98,40 @@ class ImageStorageServiceTest {
                     () -> semR2.presignUpload("image/png", 2048));
 
             assertEquals(HttpStatus.SERVICE_UNAVAILABLE, ex.getStatusCode());
+        }
+    }
+
+    @Nested
+    @DisplayName("accepts")
+    class Accepts {
+
+        @Test
+        @DisplayName("aceita a url devolvida pelo upload")
+        void deveAceitarUrlDoBucket() {
+            assertTrue(service.accepts(service.presignUpload("image/png", 2048).url()));
+        }
+
+        @ParameterizedTest(name = "recusa {0}")
+        @ValueSource(strings = {
+                "javascript:alert(document.domain)",
+                "data:text/html,<script>alert(1)</script>",
+                "http://img.pontuo.app/question-images/abc.png",
+                "https://rastreador.example/pixel.gif",
+                "https://img.pontuo.app.atacante.example/question-images/abc.png",
+                "https://img.pontuo.app/outra-pasta/abc.png"
+        })
+        void deveRecusarUrlDeForaDoBucket(String url) {
+            assertFalse(service.accepts(url));
+        }
+
+        @Test
+        @DisplayName("sem o R2 configurado, aceita qualquer https e nada além disso")
+        void deveExigirHttpsSemConfiguracao() {
+            ImageStorageService semR2 = new ImageStorageService(SEM_CONFIGURACAO);
+
+            assertTrue(semR2.accepts("https://exemplo.com/figura.png"));
+            assertFalse(semR2.accepts("http://exemplo.com/figura.png"));
+            assertFalse(semR2.accepts("javascript:alert(1)"));
         }
     }
 

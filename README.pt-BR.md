@@ -532,6 +532,9 @@ diferente. São aceitos PNG, JPEG, WebP e GIF, até 5 MB. Excluir uma imagem, ou
 trocar a `url` dela, apaga também o arquivo anterior do bucket; excluir uma
 questão faz o mesmo com as imagens dela.
 
+A API só cadastra a `url` de um arquivo do próprio bucket, e outro endereço
+responde `409`. Sem as variáveis `R2_*`, basta que a `url` seja `https`.
+
 O navegador envia o `PUT` direto ao R2, então o bucket precisa da própria
 política de CORS (R2 > bucket > Settings > CORS Policy):
 

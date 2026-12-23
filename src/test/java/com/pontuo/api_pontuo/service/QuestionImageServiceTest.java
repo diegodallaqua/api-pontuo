@@ -61,6 +61,7 @@ class QuestionImageServiceTest {
         @Test
         @DisplayName("associa a imagem à questão")
         void deveAssociarQuestao() {
+            when(storage.accepts("https://cdn.pontuo.com/grafico.png")).thenReturn(true);
             when(questionRepository.findById(10L)).thenReturn(Optional.of(questao));
             when(repository.save(any(QuestionImage.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -70,8 +71,21 @@ class QuestionImageServiceTest {
         }
 
         @Test
+        @DisplayName("recusa url de fora do bucket e não grava nada")
+        void deveRecusarUrlDeForaDoBucket() {
+            when(storage.accepts("javascript:alert(1)")).thenReturn(false);
+
+            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                    () -> service.create(new QuestionImage("javascript:alert(1)", null), 10L));
+
+            assertEquals("url deve ser a devolvida por POST /api/question-images/upload-url", ex.getMessage());
+            verify(repository, never()).save(any());
+        }
+
+        @Test
         @DisplayName("falha quando a questão não existe")
         void deveFalharQuandoQuestaoNaoExiste() {
+            when(storage.accepts("https://cdn.pontuo.com/grafico.png")).thenReturn(true);
             when(questionRepository.findById(99L)).thenReturn(Optional.empty());
 
             EntityNotFoundException ex = assertThrows(EntityNotFoundException.class,
@@ -99,6 +113,7 @@ class QuestionImageServiceTest {
         void deveAtualizarCampos() {
             Question outra = new Question("Outro enunciado", null, (short) 1);
             outra.setId(11L);
+            when(storage.accepts("https://cdn.pontuo.com/nova.png")).thenReturn(true);
             when(repository.findById(3L)).thenReturn(Optional.of(existente));
             when(questionRepository.findById(11L)).thenReturn(Optional.of(outra));
             when(repository.save(any(QuestionImage.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -116,6 +131,7 @@ class QuestionImageServiceTest {
         @Test
         @DisplayName("apaga do bucket o arquivo substituído")
         void deveApagarArquivoAnterior() {
+            when(storage.accepts("https://cdn.pontuo.com/nova.png")).thenReturn(true);
             when(repository.findById(3L)).thenReturn(Optional.of(existente));
             when(questionRepository.findById(10L)).thenReturn(Optional.of(questao));
             when(repository.save(any(QuestionImage.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -127,15 +143,30 @@ class QuestionImageServiceTest {
         }
 
         @Test
-        @DisplayName("mantém o arquivo quando a url não muda")
+        @DisplayName("sem mudar a url, troca a legenda de imagem antiga de fora do bucket e mantém o arquivo")
         void deveManterArquivoComMesmaUrl() {
             when(repository.findById(3L)).thenReturn(Optional.of(existente));
             when(questionRepository.findById(10L)).thenReturn(Optional.of(questao));
             when(repository.save(any(QuestionImage.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-            service.update(3L, new QuestionImage("https://cdn.pontuo.com/antiga.png", "Nova legenda"), 10L);
+            QuestionImage resultado = service.update(3L,
+                    new QuestionImage("https://cdn.pontuo.com/antiga.png", "Nova legenda"), 10L);
 
+            assertEquals("Nova legenda", resultado.getSubtitle());
             verifyNoInteractions(storage);
+        }
+
+        @Test
+        @DisplayName("recusa trocar a url por uma de fora do bucket e mantém a imagem como estava")
+        void deveRecusarUrlDeForaDoBucket() {
+            when(repository.findById(3L)).thenReturn(Optional.of(existente));
+            when(storage.accepts("https://rastreador.example/pixel.gif")).thenReturn(false);
+
+            assertThrows(IllegalArgumentException.class, () -> service.update(3L,
+                    new QuestionImage("https://rastreador.example/pixel.gif", null), 10L));
+
+            assertEquals("https://cdn.pontuo.com/antiga.png", existente.getUrl());
+            verify(repository, never()).save(any());
         }
 
         @Test
@@ -153,6 +184,7 @@ class QuestionImageServiceTest {
         @Test
         @DisplayName("falha quando a nova questão não existe")
         void deveFalharQuandoQuestaoNaoExiste() {
+            when(storage.accepts("https://cdn.pontuo.com/nova.png")).thenReturn(true);
             when(repository.findById(3L)).thenReturn(Optional.of(existente));
             when(questionRepository.findById(99L)).thenReturn(Optional.empty());
 

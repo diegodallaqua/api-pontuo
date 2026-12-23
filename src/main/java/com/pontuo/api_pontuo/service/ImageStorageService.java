@@ -108,6 +108,11 @@ public class ImageStorageService {
                 presigned.expiration());
     }
 
+    /** Só aceita arquivo do próprio bucket. Sem bucket configurado, exige ao menos https. */
+    public boolean accepts(String url) {
+        return url.startsWith(properties.configured() ? properties.publicUrlOf(KEY_PREFIX) : "https://");
+    }
+
     /**
      * Apaga o arquivo de uma imagem. URLs de fora do bucket, como as cadastradas
      * à mão antes do upload direto, são ignoradas.

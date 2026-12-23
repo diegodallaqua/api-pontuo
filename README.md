@@ -536,6 +536,10 @@ Accepted types are PNG, JPEG, WebP and GIF, up to 5 MB. Deleting an image, or
 changing its `url`, also deletes the old file from the bucket; deleting a
 question does the same for its images.
 
+The API only registers the `url` of a file in its own bucket, and any other
+address returns `409`. Without the `R2_*` variables, the `url` just has to be
+`https`.
+
 The browser sends the `PUT` straight to R2, so the bucket needs its own CORS
 policy (R2 > bucket > Settings > CORS Policy):
 

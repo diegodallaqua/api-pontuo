@@ -3030,7 +3030,8 @@ paths:
       description: |-
         Cadastra uma imagem de questão.
 
-        Para um arquivo novo, envie-o antes ao bucket por `POST /api/question-images/upload-url` e use aqui a `url` devolvida.
+        Envie antes o arquivo ao bucket por `POST /api/question-images/upload-url` e use aqui a `url` devolvida: um
+        endereço de fora do bucket responde `409`. Se o servidor não tiver o armazenamento configurado, basta ser `https`.
 
         **Acesso:** somente administrador.
 
@@ -3040,7 +3041,7 @@ paths:
         curl -X POST "http://localhost:8080/api/question-images" \
           -H "Authorization: Bearer $TOKEN" \
           -H "Content-Type: application/json" \
-          -d '{"url": "https://cdn.pontuo.app/questoes/1/figura-1.png", "subtitle": "Figura 1 — ciclo celular", "questionId": 1}'
+          -d '{"url": "https://pub-xxxx.r2.dev/question-images/3f2b1c9e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png", "subtitle": "Figura 1 — ciclo celular", "questionId": 1}'
         ```
       requestBody:
         required: true
@@ -3049,7 +3050,7 @@ paths:
             schema:
               $ref: "#/components/schemas/QuestionImageRequest"
             example:
-              url: "https://cdn.pontuo.app/questoes/1/figura-1.png"
+              url: "https://pub-xxxx.r2.dev/question-images/3f2b1c9e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png"
               subtitle: "Figura 1 — ciclo celular"
               questionId: 1
       responses:
@@ -3079,6 +3080,14 @@ paths:
                 $ref: "#/components/schemas/ErrorMessage"
               example:
                 message: "Question não encontrada: id=99"
+        "409":
+          description: "Regra de negócio violada ou registro em uso."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+              example:
+                message: "url deve ser a devolvida por POST /api/question-images/upload-url"
   /api/question-images/upload-url:
     post:
       tags:
@@ -3185,7 +3194,8 @@ paths:
       description: |-
         Atualiza a imagem de questão informada. O corpo substitui todos os campos.
 
-        Se a `url` mudar, o arquivo anterior é apagado do bucket, desde que nenhuma outra imagem o use.
+        Se a `url` mudar, a nova precisa ser a de um arquivo do bucket, como no cadastro, e o arquivo anterior é apagado,
+        desde que nenhuma outra imagem o use.
 
         **Acesso:** somente administrador.
 
@@ -3195,7 +3205,7 @@ paths:
         curl -X PUT "http://localhost:8080/api/question-images/1" \
           -H "Authorization: Bearer $TOKEN" \
           -H "Content-Type: application/json" \
-          -d '{"url": "https://cdn.pontuo.app/questoes/1/figura-1.png", "subtitle": "Figura 1 — ciclo celular", "questionId": 1}'
+          -d '{"url": "https://pub-xxxx.r2.dev/question-images/3f2b1c9e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png", "subtitle": "Figura 1 — ciclo celular", "questionId": 1}'
         ```
       parameters:
         - $ref: "#/components/parameters/Id"
@@ -3206,7 +3216,7 @@ paths:
             schema:
               $ref: "#/components/schemas/QuestionImageRequest"
             example:
-              url: "https://cdn.pontuo.app/questoes/1/figura-1.png"
+              url: "https://pub-xxxx.r2.dev/question-images/3f2b1c9e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png"
               subtitle: "Figura 1 — ciclo celular"
               questionId: 1
       responses:
@@ -3243,6 +3253,14 @@ paths:
                   summary: Registro relacionado inexistente
                   value:
                     message: "Question não encontrada: id=99"
+        "409":
+          description: "Regra de negócio violada ou registro em uso."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+              example:
+                message: "url deve ser a devolvida por POST /api/question-images/upload-url"
     delete:
       tags:
         - "Imagens de questões"
@@ -6201,7 +6219,7 @@ components:
           example: 1
         url:
           type: string
-          example: "https://cdn.pontuo.app/questoes/1/figura-1.png"
+          example: "https://pub-xxxx.r2.dev/question-images/3f2b1c9e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png"
         subtitle:
           type: string
           nullable: true
@@ -6305,7 +6323,8 @@ components:
         url:
           type: string
           maxLength: 255
-          example: "https://cdn.pontuo.app/questoes/1/figura-1.png"
+          description: "Devolvida por `POST /api/question-images/upload-url`."
+          example: "https://pub-xxxx.r2.dev/question-images/3f2b1c9e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png"
         subtitle:
           type: string
           maxLength: 255
@@ -6324,7 +6343,7 @@ components:
           example: 1
         url:
           type: string
-          example: "https://cdn.pontuo.app/questoes/1/figura-1.png"
+          example: "https://pub-xxxx.r2.dev/question-images/3f2b1c9e-7a4d-4e8b-9c1a-2d5e6f7a8b9c.png"
         subtitle:
           type: string
           nullable: true
